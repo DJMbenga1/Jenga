@@ -1,0 +1,7 @@
+# Godot's import cache, rebuilt when the project is opened
+.godot/
+
+# Exported builds
+/build/
+*.tmp
+__pycache__/

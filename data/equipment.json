@@ -1,0 +1,17 @@
+{
+  "order": ["hammer", "bomb", "ball"],
+  "tools": {
+    "hammer": {
+      "label": "SLEDGEHAMMER", "count": -1, "reach": 2.3,
+      "damage": 42, "swing_time": 0.5, "hit_time": 0.22, "push": 2.6
+    },
+    "bomb": {
+      "label": "STICKY CHARGE", "count": 2, "reach": 4.2,
+      "radius": 1.8, "damage": 400, "push": 9.0
+    },
+    "ball": {
+      "label": "OVERSIZED BOWLING BALL", "count": 1, "reach": 3.0,
+      "mass": 900, "radius": 0.45, "throw_speed": 7.5
+    }
+  }
+}

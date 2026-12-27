@@ -1,0 +1,53 @@
+{
+  "name": "THE APARTMENT COMPLEX",
+  "_legend_exterior": "W solid wall, O window, D doorway, B balcony door (adds a balcony), . open. Six segments on north/south, four on east/west.",
+  "_legend_interior": "P partition, Q partition with door, L bearing wall, G bearing wall with archway, . open",
+  "grid_x": [-6.0, -2.0, 2.0, 6.0],
+  "grid_z": [-4.5, 0.0, 4.5],
+  "storeys": 5,
+  "storey_height": 3.0,
+  "slab_thickness": 0.25,
+  "beam_depth": 0.35,
+  "stair": {"x0": -2.0, "x1": 2.0, "z0": -4.5, "z1": -2.25, "width": 1.5},
+  "column_size": [0.5, 0.48, 0.44, 0.4, 0.36],
+  "column_strength": [1.0, 0.82, 0.64, 0.5, 0.4],
+  "slab_material": ["", "concrete", "concrete", "wood", "wood", "concrete"],
+  "beam_material_x": "steel",
+  "beam_material_z": "wood",
+  "wall_colors": ["c8553d", "c8553d", "d9674a", "d9674a", "e07f5a"],
+  "floors": [
+    {
+      "north": "WOWWOW", "south": "WODDOW", "west": "OWWO", "east": "OWWO",
+      "x-2": ".GPQ", "x2": ".GQP", "z0": "PP..PP",
+      "rooms": {"NW": "laundry", "NC": "hall", "NE": "storage", "SW": "living", "SC": "lobby", "SE": "kitchen"}
+    },
+    {
+      "north": "OWOOWO", "south": "BOOOOB", "west": "OWOW", "east": "WOWO",
+      "x-2": ".GQP", "x2": ".GPQ", "z0": "PP..QP",
+      "rooms": {"NW": "bathroom", "NC": "hall", "NE": "bedroom", "SW": "bedroom", "SC": "living", "SE": "kitchen"}
+    },
+    {
+      "north": "OWOOWO", "south": "OBWWBO", "west": "WOWO", "east": "OWOW",
+      "x-2": ".GPQ", "x2": ".GQP", "z0": "QP..PP",
+      "rooms": {"NW": "kitchen", "NC": "hall", "NE": "bathroom", "SW": "living", "SC": "study", "SE": "bedroom"}
+    },
+    {
+      "north": "OWOOWO", "south": "BOOOOB", "west": "OWOW", "east": "WOWO",
+      "x-2": ".GQP", "x2": ".GPQ", "z0": "PP..QP",
+      "rooms": {"NW": "bedroom", "NC": "hall", "NE": "kitchen", "SW": "living", "SC": "bedroom", "SE": "bathroom"}
+    },
+    {
+      "north": "OWWWWO", "south": "OOWWOO", "west": "OWOO", "east": "OOWO",
+      "x-2": ".G.P", "x2": ".GQP", "z0": "QP..PP",
+      "rooms": {"NW": "bathroom", "NC": "hall", "NE": "study", "SW": "bedroom", "SC": "living", "SE": "kitchen"}
+    }
+  ],
+  "room_floors": {
+    "kitchen": "e8e2cf", "bathroom": "a9d6d5", "living": "c98f56", "bedroom": "d8a7a0",
+    "hall": "b9a88c", "lobby": "cbb994", "study": "8fa87a", "laundry": "b7c9d6", "storage": "b5b0a5"
+  },
+  "room_walls": {
+    "kitchen": "f3d98b", "bathroom": "bfe3e0", "living": "f0c9a0", "bedroom": "c9d4ec",
+    "hall": "efe6d2", "lobby": "efe0bd", "study": "cfe0b8", "laundry": "dfe8ee", "storage": "e3ddd0"
+  }
+}

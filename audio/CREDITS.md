@@ -1,0 +1,57 @@
+# Sound sources
+
+All recordings below are CC0 (public domain): Kenney (kenney.nl) and Freesound contributors.
+`squeak_*` and `alarm` are synthesised by tools/make_sfx.py.
+
+- freesound/fs103997.mp3
+- freesound/fs181054.mp3
+- freesound/fs222521.mp3
+- freesound/fs350749.mp3
+- freesound/fs422495.mp3
+- freesound/fs470710.mp3
+- freesound/fs530075.mp3
+- freesound/fs539968.mp3
+- freesound/fs554564.mp3
+- freesound/fs566448.mp3
+- freesound/fs569745.mp3
+- freesound/fs621138.mp3
+- freesound/fs659460.mp3
+- freesound/fs691985.mp3
+- freesound/fs711657.mp3
+- freesound/fs734663.mp3
+- freesound/fs734669.mp3
+- freesound/fs760212.mp3
+- freesound/fs764657.mp3
+- freesound/fs784155.mp3
+- freesound/fs848312.mp3
+- kenney/impact_footstep_concrete_000.ogg
+- kenney/impact_footstep_concrete_001.ogg
+- kenney/impact_footstep_concrete_002.ogg
+- kenney/impact_impactGlass_heavy_000.ogg
+- kenney/impact_impactGlass_heavy_001.ogg
+- kenney/impact_impactGlass_heavy_002.ogg
+- kenney/impact_impactMetal_heavy_000.ogg
+- kenney/impact_impactMetal_heavy_001.ogg
+- kenney/impact_impactMetal_heavy_002.ogg
+- kenney/impact_impactPlate_light_000.ogg
+- kenney/impact_impactPlate_light_001.ogg
+- kenney/impact_impactPlate_light_002.ogg
+- kenney/impact_impactPlate_medium_000.ogg
+- kenney/impact_impactPlate_medium_001.ogg
+- kenney/impact_impactPlate_medium_002.ogg
+- kenney/impact_impactPunch_heavy_001.ogg
+- kenney/impact_impactPunch_heavy_002.ogg
+- kenney/impact_impactPunch_heavy_003.ogg
+- kenney/impact_impactPunch_medium_000.ogg
+- kenney/impact_impactPunch_medium_001.ogg
+- kenney/impact_impactPunch_medium_002.ogg
+- kenney/interface_tick_004.ogg
+- kenney/rpg_creak1.ogg
+- kenney/rpg_creak2.ogg
+- kenney/rpg_creak3.ogg
+- kenney/rpg_dropLeather.ogg
+- kenney/rpg_metalLatch.ogg
+- kenney/sci_explosionCrunch_000.ogg
+- kenney/sci_lowFrequency_explosion_001.ogg
+- kenney/ui_click3.ogg
+- kenney/ui_switch7.ogg

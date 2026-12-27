@@ -1,0 +1,21 @@
+{
+  "quotas": [100, 150, 225, 325, 450, 600, 800],
+  "quota_growth_after": 100,
+  "nonstructural_share_max": 0.4,
+  "quota_share_of_standing_max": 0.45,
+  "duck_loss_height_ratio": 0.45,
+  "standing_share_min": 0.12,
+  "planning_seconds": 10,
+  "sabotage_seconds": 80,
+  "evacuation_seconds": 10,
+  "detonation_seconds": 3.2,
+  "fuse_stagger_seconds": 0.55,
+  "settle_min_seconds": 5,
+  "settle_quiet_seconds": 1.6,
+  "settle_max_seconds": 22,
+  "settle_hard_limit_seconds": 45,
+  "resolution_seconds": 4.5,
+  "assistance_telegraph_seconds": 3.5,
+  "assistance_mass": 2600,
+  "assistance_height": 32
+}

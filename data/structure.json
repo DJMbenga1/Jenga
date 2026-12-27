@@ -1,0 +1,58 @@
+{
+  "_units": "force kN, moment kNm, stiffness kN/m and kNm/rad, mass kg, energy kJ",
+  "materials": {
+    "concrete": {"density": 2400, "label": "CONCRETE", "sound": "concrete", "chunk": 1.0, "impact_kj_per_hp": 0.55},
+    "steel":    {"density": 1500, "label": "STEEL",    "sound": "steel",    "chunk": 1.9, "impact_kj_per_hp": 0.9},
+    "wood":     {"density": 700,  "label": "WOOD",     "sound": "wood",     "chunk": 1.0, "impact_kj_per_hp": 0.3},
+    "brick":    {"density": 1800, "label": "BRICK",    "sound": "concrete", "chunk": 0.8, "impact_kj_per_hp": 0.35},
+    "plaster":  {"density": 500,  "label": "DRYWALL",  "sound": "plaster",  "chunk": 0.9, "impact_kj_per_hp": 0.15},
+    "glass":    {"density": 900,  "label": "GLASS",    "sound": "glass",    "chunk": 0.6, "impact_kj_per_hp": 0.05}
+  },
+  "components": {
+    "column":    {"label": "COLUMN",         "hp": 360, "value": 250, "structural": true,  "vertical": true},
+    "beam":      {"label": "BEAM",           "hp": 300, "value": 175, "structural": true,  "vertical": false},
+    "slab":      {"label": "FLOOR SECTION",  "hp": 170, "value": 125, "structural": true,  "vertical": false},
+    "wall":      {"label": "EXTERIOR WALL",  "hp": 130, "value": 75,  "structural": true,  "vertical": true},
+    "bearing":   {"label": "BEARING WALL",   "hp": 170, "value": 125, "structural": true,  "vertical": true},
+    "partition": {"label": "INTERIOR WALL",  "hp": 70,  "value": 50,  "structural": true,  "vertical": false},
+    "stair":     {"label": "STAIRCASE",      "hp": 190, "value": 100, "structural": true,  "vertical": false},
+    "balcony":   {"label": "BALCONY",        "hp": 130, "value": 100, "structural": true,  "vertical": false},
+    "platform":  {"label": "DUCK PLATFORM",  "hp": 100000, "value": 0, "structural": false, "vertical": false},
+    "window":    {"label": "WINDOW",         "hp": 8,   "value": 5,   "structural": false, "vertical": false},
+    "door":      {"label": "DOOR",           "hp": 45,  "value": 20,  "structural": false, "vertical": false},
+    "parapet":   {"label": "PARAPET",        "hp": 60,  "value": 10,  "structural": false, "vertical": false},
+    "railing":   {"label": "RAILING",        "hp": 30,  "value": 5,   "structural": false, "vertical": false}
+  },
+  "joints": {
+    "column_base": {"kn": 250000, "ks": 60000, "kr": 40000, "comp": 1550, "tens": 120, "shear": 260, "moment": 340, "fracture": 26},
+    "column_beam": {"kn": 120000, "ks": 90000, "kr": 30000, "comp": 260,  "tens": 260, "shear": 330, "moment": 330, "fracture": 30},
+    "beam_beam":   {"kn": 60000,  "ks": 45000, "kr": 15000, "comp": 180,  "tens": 180, "shear": 180, "moment": 200, "fracture": 24},
+    "beam_slab":   {"kn": 50000,  "ks": 50000, "kr": 1500,  "comp": 120,  "tens": 40,  "shear": 95,  "moment": 45,  "fracture": 14},
+    "slab_slab":   {"kn": 50000,  "ks": 20000, "kr": 2500,  "comp": 160,  "tens": 80,  "shear": 48,  "moment": 40,  "fracture": 9},
+    "wall_base":   {"kn": 100000, "ks": 30000, "kr": 5000,  "comp": 250,  "tens": 25,  "shear": 70,  "moment": 70,  "fracture": 6},
+    "wall_top":    {"kn": 30000,  "ks": 8000,  "kr": 600,   "comp": 150,  "tens": 14,  "shear": 40,  "moment": 40,  "fracture": 4},
+    "stair_end":   {"kn": 30000,  "ks": 30000, "kr": 800,   "comp": 60,   "tens": 40,  "shear": 45,  "moment": 30,  "fracture": 8},
+    "balcony":     {"kn": 40000,  "ks": 40000, "kr": 4000,  "comp": 60,   "tens": 60,  "shear": 40,  "moment": 24,  "fracture": 7},
+    "platform":    {"kn": 40000,  "ks": 30000, "kr": 5000,  "comp": 90,   "tens": 30,  "shear": 60,  "moment": 60,  "fracture": 40}
+  },
+  "sim": {
+    "gravity": 9.81,
+    "frame_strength": 0.54,
+    "solver_tolerance": 0.002,
+    "solver_max_iterations": 260,
+    "creep_rate": 1.4,
+    "creep_floor": 0.2,
+    "creep_overload_cap": 12.0,
+    "damaged_capacity": 0.4,
+    "damaged_stiffness": 0.45,
+    "visual_deflection_scale": 40.0,
+    "visual_deflection_max": 0.42,
+    "load_change_threshold": 0.8,
+    "min_solve_interval": 0.12,
+    "support_survey_interval": 0.4,
+    "max_cluster_members": 26,
+    "crush_capacity": {"column": 900, "bearing": 260, "wall": 200, "beam": 420, "slab": 420, "default": 110},
+    "max_loose_bodies": 330,
+    "max_rubble": 110
+  }
+}
