@@ -59,10 +59,14 @@ Stairs gone? The scaffold on the west side has a ladder to every floor. The way 
 
 ## Next milestones
 
-Following the design document: playtest and balance with people, more equipment and workers per team at
-once, online play, then more buildings. The code already keeps stable component ids, separates input from
-action and keeps the simulation free of scene nodes with online play in mind.
+2. **Physical comedy and structural depth**: ragdolls, two-handed and cooperative carrying, better climbing,
+   worker weight, hydraulic jacks and improvised supports, visible cracking and deformation, more furniture.
+3. **Real multiplayer**: hosted sessions and lobbies for 2 to 8 players, with several workers per team at once.
+4. **Strategic depth and content**: more tools, materials, buildings, objectives and game modes.
+5. **Presentation and polish**: final art, music, options, accessibility, controller support, release builds.
 
+Playtesting Milestone 1 with people comes first. The code already keeps stable component ids, separates input
+from action and keeps the simulation free of scene nodes, with online play in mind.
 ## More
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the simulation and the game fit together
