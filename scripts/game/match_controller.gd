@@ -24,6 +24,8 @@ var equipment: Dictionary = {}
 var active_worker: Worker
 var crew_size: int = 2
 var assistance_at := Vector3.ZERO
+## The colleague of the active worker: lends a hand until Milestone 3 gives everyone a player.
+var mate: CrewMate
 
 var _elapsed: float = 0.0
 var _quiet: float = 0.0
@@ -41,9 +43,13 @@ func start(w: GameWorld, sandbox: bool) -> void:
 	world.allow_tool = _allow_tool
 	world.building.component_lost.connect(_on_component_lost)
 	_started_ms = Time.get_ticks_msec()
+	mate = CrewMate.new()
+	add_child(mate)
 	if sandbox:
 		_refill(true)
 		_activate(world.workers[0])
+		active_worker.teleport(Site.spawn_point())
+		_call_mate()
 		_enter(Phase.SANDBOX, INF)
 		announced.emit("Unsupervised practice has been approved.", false)
 	else:
@@ -64,6 +70,9 @@ func _begin_turn() -> void:
 	_met_announced = false
 	_assisted = false
 	_refill(false)
+	mate.dismiss()
+	for l in world.lifts:
+		l.go_to(0)
 	for w in world.workers:
 		if w.team != team or w != _next_worker():
 			w.controlled = false
@@ -90,6 +99,28 @@ func _activate(w: Worker) -> void:
 	active_worker = w
 	w.controlled = true
 	w.input = WorkerInput.new()
+
+
+func _call_mate() -> void:
+	for w in world.workers:
+		if w.team == active_worker.team and w != active_worker:
+			mate.worker = w
+			w.input = WorkerInput.new()
+			w.teleport(active_worker.global_position + Vector3(1.4, 0.05, 0.6))
+			mate.call_over(active_worker)
+			return
+
+
+## Sends the colleague off duty, or calls them back.
+func toggle_mate() -> void:
+	if not can_act() or mate.worker == null:
+		return
+	if mate.following:
+		mate.dismiss()
+		announced.emit("Your colleague is taking a break.", false)
+	else:
+		mate.call_over(active_worker)
+		announced.emit("Your colleague is on the way.", false)
 
 
 func _refill(unlimited: bool) -> void:
@@ -140,6 +171,7 @@ func _physics_process(delta: float) -> void:
 		Phase.PLANNING:
 			if time_left <= 0.0:
 				_enter(Phase.SABOTAGE, rules("sabotage_seconds"))
+				_call_mate()
 				announced.emit("Please proceed to the designated work area.", false)
 		Phase.SABOTAGE:
 			if time_left <= 0.0:
@@ -167,7 +199,8 @@ func _physics_process(delta: float) -> void:
 				_after_settling()
 		Phase.ASSISTANCE:
 			if _weight == null and time_left <= 0.0:
-				_weight = world.drop_weight(assistance_at + Vector3(0, rules("assistance_height"), 0))
+				_weight = world.drop_weight(Vector3(assistance_at.x, rules("assistance_height"), assistance_at.z),
+						1.0 + rules("assistance_growth_per_round") * round_index)
 				time_left = 3.0
 			elif _weight != null and time_left <= 0.0:
 				_enter(Phase.SETTLING, rules("settle_max_seconds"))
@@ -189,11 +222,9 @@ func _after_settling() -> void:
 	if not ledger.is_met() and not _assisted:
 		_assisted = true
 		_weight = null
-		var corners := [Vector3(-4, 0, -2.2), Vector3(4, 0, 2.2), Vector3(-4, 0, 2.2), Vector3(4, 0, -2.2)]
-		assistance_at = corners[(turn_index * 7 + 3) % 4]
+		assistance_at = world.drop_spot(turn_index)
 		_enter(Phase.ASSISTANCE, rules("assistance_telegraph_seconds"))
-		world.mark_drop(assistance_at + Vector3(0, world.building.blueprint.roof_height() + 0.08, 0),
-				rules("assistance_telegraph_seconds") + 1.5)
+		world.mark_drop(assistance_at + Vector3(0, 0.08, 0), rules("assistance_telegraph_seconds") + 1.5)
 		world.effects.sfx.ui("alarm", -9.0)
 		announced.emit("Quota not fulfilled. Corporate assistance has been dispatched.", true)
 		return
@@ -222,12 +253,12 @@ func _settled(delta: float) -> bool:
 
 func _everyone_out() -> bool:
 	var p := active_worker.body_position()
-	return not world.building.blueprint.footprint.grow(1.6).has_point(Vector2(p.x, p.z)) and p.y < 2.0
+	return not world.building.blueprint.footprint.grow(3.8).has_point(Vector2(p.x, p.z)) and p.y < 2.0
 
 
 func _lose() -> void:
 	_enter(Phase.COLLAPSE, 6.0)
-	world.effects.sfx.play("collapse", Vector3(0, 5, 0), 2.0)
+	world.effects.sfx.play("collapse", Vector3(0, 12, 0), 2.0)
 	world.effects.sfx.play("squeak_final", world.duck.global_position, 0.0, 1.0, 0.0)
 	announced.emit("Your team's contract has been terminated.", true)
 
@@ -240,7 +271,7 @@ func _finish() -> void:
 		"loser": team, "winner": 1 - team, "rounds": round_index + 1, "turns": turn_index + 1,
 		"totals": done["totals"], "components": done["components"], "furniture": done["furniture"],
 		"unapproved": ledger.turn_points(),
-		"biggest_turn": ledger.biggest_turn, "floors": world.floors_standing(),
+		"biggest_turn": ledger.biggest_turn, "floors": world.floors_standing(), "storeys": world.building.blueprint.storeys,
 		"duck_height": tallest, "closest": _closest,
 		"seconds": (Time.get_ticks_msec() - _started_ms) / 1000,
 	})
@@ -256,6 +287,13 @@ func _on_component_lost(label: String, value: int, structural: bool, _at: Vector
 	if phase != Phase.SANDBOX and not _met_announced and ledger.is_met():
 		_met_announced = true
 		quota_met.emit()
+		_applaud(team)
+
+
+func _applaud(who: int) -> void:
+	for w in world.workers:
+		if w.team == who and w != active_worker:
+			w.cheer = 2.4
 
 
 func _allow_tool(w: Worker, id: String) -> bool:

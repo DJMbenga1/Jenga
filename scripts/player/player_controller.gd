@@ -42,6 +42,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				select_tool("bomb")
 			KEY_3:
 				select_tool("ball")
+			KEY_4:
+				select_tool("jack")
+			KEY_5:
+				select_tool("brace")
+			KEY_6:
+				select_tool("strap")
+			KEY_X:
+				if _ready_to_act():
+					worker.input.interact = true
 			KEY_F:
 				if _ready_to_act():
 					worker.input.grab = true
@@ -90,7 +99,7 @@ func _aim() -> void:
 	i.aim_valid = false
 	i.aim_body = null
 	target = {}
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 140.0, Layers.PICK)
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 320.0, Layers.PICK)
 	for attempt in 40:
 		q.exclude = skip
 		var hit := space.intersect_ray(q)

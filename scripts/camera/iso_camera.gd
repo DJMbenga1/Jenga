@@ -4,17 +4,20 @@ extends Camera3D
 
 enum Mode { FOLLOW, EXTERIOR, CINEMATIC }
 
-const DISTANCE := 60.0
 const ZOOM_MIN := 7.0
-const ZOOM_MAX := 34.0
+const ZOOM_MAX := 46.0
+const OVERVIEW_SIZE := 68.0
+const OVERVIEW_HEIGHT := 25.0
 
 var mode: Mode = Mode.EXTERIOR
 var follow: Node3D
 ## Which quarter turn we are on. The building is viewed corner-on from each.
 var quarter: int = 0
-var zoom: float = 13.0
-var focus := Vector3(0, 6.5, 0)
-var cinematic_focus := Vector3(0, 6.5, 0)
+var zoom: float = 14.0
+var focus := Vector3(0, OVERVIEW_HEIGHT, 0)
+var cinematic_focus := Vector3(0, OVERVIEW_HEIGHT, 0)
+## Its shadow range follows the view, so close-ups keep crisp shadows.
+var sun: DirectionalLight3D
 var cinematic_size: float = 26.0
 
 var _yaw: float = PI * 0.25
@@ -25,8 +28,8 @@ var _shake: float = 0.0
 func _ready() -> void:
 	projection = PROJECTION_ORTHOGONAL
 	near = 1.0
-	far = 140.0
-	size = 27.0
+	far = 340.0
+	size = OVERVIEW_SIZE
 	_place()
 
 
@@ -63,8 +66,8 @@ func _process(delta: float) -> void:
 
 
 func _step(delta: float) -> void:
-	var want_focus := Vector3(0, 9.4, 0)
-	var want_size := 27.0
+	var want_focus := Vector3(0, OVERVIEW_HEIGHT, 0)
+	var want_size := OVERVIEW_SIZE
 	var want_pitch := deg_to_rad(30.0)
 	match mode:
 		Mode.FOLLOW:
@@ -73,7 +76,7 @@ func _step(delta: float) -> void:
 			want_size = zoom
 			want_pitch = deg_to_rad(38.0)
 		Mode.EXTERIOR:
-			want_size = maxf(zoom * 1.35, 28.0)
+			want_size = maxf(zoom * 1.5, OVERVIEW_SIZE)
 		Mode.CINEMATIC:
 			want_focus = cinematic_focus
 			want_size = cinematic_size
@@ -89,7 +92,10 @@ func _step(delta: float) -> void:
 
 func _place() -> void:
 	var back := Vector3(sin(_yaw) * cos(_pitch), sin(_pitch), cos(_yaw) * cos(_pitch))
-	global_position = focus + back * DISTANCE
+	var away := clampf(size * 1.1 + 45.0, 60.0, 150.0)
+	global_position = focus + back * away
+	if is_instance_valid(sun):
+		sun.directional_shadow_max_distance = away + 30.0 + size * 0.9
 	look_at(focus, Vector3.UP)
 	if _shake > 0.0:
 		var t := Time.get_ticks_msec() * 0.001

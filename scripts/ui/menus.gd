@@ -8,9 +8,10 @@ signal title_requested()
 signal quit_requested()
 
 const CONTROLS := [
-	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump, climb up a ledge or ladder"],
-	["Left mouse", "Use equipment, or throw what you hold"], ["F", "Pick up, drag, put down"],
-	["1  2  3", "Hammer, sticky charge, bowling ball"], ["Q  E", "Turn the view"], ["Mouse wheel", "Zoom"],
+	["W A S D", "Walk"], ["Shift", "Run"], ["Space", "Jump, climb a ledge, ladder or drainpipe"], ["Ctrl", "Climb down, let go, lower over an edge"],
+	["Left mouse", "Use equipment. Hold to wind up a throw"], ["Right mouse", "Quick toss"], ["F", "Pick up, drag, put down"],
+	["1  2  3", "Hammer, sticky charge, bowling ball"], ["4  5  6", "Jack, timber prop, steel straps"],
+	["X", "Call an elevator. Inside: Space up, Ctrl down"], ["T", "Send your colleague away or back"], ["Q  E", "Turn the view"], ["Mouse wheel", "Zoom"],
 	["V", "Look at the whole building"], ["Enter", "Begin early or clock out"],
 	["G  /  R", "Sandbox: detonate, rebuild"], ["F3", "Structural strain view"], ["Esc", "Pause"],
 ]
@@ -103,7 +104,7 @@ func show_report(r: Dictionary) -> void:
 		"Turns survived: %d" % (int(r["turns"]) - 1),
 		"Busiest turn: %s, %d points" % [UiTheme.TEAM_NAMES[r["biggest_turn"]["team"]], r["biggest_turn"]["points"]],
 		"Unapproved demolition: %d points, by %s" % [r["unapproved"], UiTheme.TEAM_NAMES[r["loser"]]],
-		"Floors remaining: %d of 5" % r["floors"],
+		"Floors remaining: %d of %d" % [r["floors"], r["storeys"]],
 		"Final inspector elevation: %.1f m" % maxf(0.0, r["duck_height"]),
 	])
 	if closest["round"] > 0:

@@ -114,17 +114,19 @@ func _run() -> void:
 	await wait(1.0)
 
 	# Stand before a ground floor wall, point at it, hammer it.
-	w.teleport(Vector3(4.0, 0.05, 5.6))
+	w.teleport(Vector3(-7.0, 0.05, 10.4))
 	await wait(1.5)
 	var wall: MemberBody
 	for m in main.world.building.graph.members:
-		if m.level == 0 and m.kind == "wall" and m.rest.origin.distance_to(w.chest()) < 1.9:
+		if m.level == 0 and m.kind == "wall" and absf(m.rest.origin.x - w.global_position.x) < 2.0 \
+				and w.chest().distance_to(m.rest * (m.rest.affine_inverse() * w.chest()).clamp(-m.size * 0.5, m.size * 0.5)) < 2.0:
 			wall = main.world.building.body_of(m.id)
 	check(wall != null, "a wall is in reach")
-	var spot := wall.member.rest.origin + Vector3(0, -0.4, 0.13)
+	var spot := wall.member.rest.origin + Vector3(0, -2.0, 0.25)
 	for box in MemberBody.shape_boxes(wall.member):
-		if box["size"].x > 0.4 and box["size"].y > 0.5:
-			spot = wall.member.rest * (box["offset"] as Vector3) + Vector3(0, 0, 0.13)
+		if box["size"].x > 0.8 and box["size"].y > 1.0:
+			spot = wall.member.rest * (box["offset"] as Vector3) + Vector3(0, 0, 0.25)
+			spot.y = 1.2
 			break
 	await point(main.camera.unproject_position(spot))
 	await wait(0.1)
@@ -143,7 +145,7 @@ func _run() -> void:
 	check(main.world.live_bombs() == 1, "a click plants it")
 	await wait(0.6)
 	await tap(KEY_3)
-	await point(main.camera.unproject_position(w.global_position + Vector3(2.0, 0, 1.0)))
+	await point(main.camera.unproject_position(w.global_position + Vector3(-2.0, 0, 1.6)))
 	await click(pointer)
 	check(main.game.equipment["ball"] == 0, "3 and a click throw the bowling ball")
 

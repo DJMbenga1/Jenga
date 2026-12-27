@@ -21,18 +21,21 @@ that brings it down loses. 2-8 players, teams of 1-4, 10-20 minute matches.
 1. One shared structure, alternating turns, all damage persists.
 2. A team may not pass. Each turn has a demolition quota that grows every round.
 3. A component scores once. Moving is not destroying. Chain reactions count for the active team.
-4. Nonstructural loot (furniture, windows, doors) can fill only part of a quota.
-5. The structure must settle before responsibility passes to the other team.
-6. If the platform under the giant rubber duck drops below about 45% of its original height, the
+4. The higher a component stands, the less it scores: full value on floor 1, 10% less per floor. The safe
+   points are high up, the valuable ones hold up the building.
+5. Nonstructural loot (furniture, windows, doors) can fill only part of a quota.
+6. The structure must settle before responsibility passes to the other team.
+7. If the platform under the giant rubber duck drops below about 45% of its original height, the
    active team loses.
-7. Missing the quota triggers **Corporate Assistance**: a clearly telegraphed, reckless intervention
+8. Missing the quota triggers **Corporate Assistance**: a clearly telegraphed, reckless intervention
    that is attributed to the team that stalled.
-8. Quotas are never impossible. When too little remains, the quota shrinks and the turn is announced
+9. Quotas are never impossible. When too little remains, the quota shrinks and the turn is announced
    as a final inspection.
 
 ## Turn
 
-Planning (10 s) -> Sabotage (60-90 s) -> Evacuation (10 s) -> Detonation -> Settling (8-15 s) -> Resolution.
+Planning (10 s) -> Sabotage (110 s) -> Evacuation (20 s) -> Detonation -> Settling -> Resolution.
+The building is twice the original size, so sabotage and evacuation are longer than first planned.
 
 ## Pillars
 
@@ -49,12 +52,12 @@ Planning (10 s) -> Sabotage (60-90 s) -> Evacuation (10 s) -> Detonation -> Sett
 "Your demolition quota has been approved." / "Structural movement has been detected." /
 "Corporate assistance has been dispatched." / "Your team's contract has been terminated."
 
-## Later scope (not Milestone 1)
+## Later scope
 
 - **Equipment:** dynamite, jackhammer, chainsaw, rocket launcher, wrecking ball, magnet, giant
-  spring, hydraulic jack, expanding foam, leaf blower, portable black hole. Randomised shared
+  spring, expanding foam, leaf blower, portable black hole. Randomised shared
   loadouts with one guaranteed reliable tool.
-- **Reinforcement:** jacks, foam, wedged furniture and counterweights as real load paths.
+- **Reinforcement:** foam and counterweights as real load paths.
 - **Inactive team:** observation area, blueprint marking, one nuisance ability per match that can
   never cause a collapse.
 - **Modes:** Free-for-all, Cooperative, Double Trouble, Sandbox.
@@ -66,8 +69,9 @@ Planning (10 s) -> Sabotage (60-90 s) -> Evacuation (10 s) -> Detonation -> Sett
 
 ## Milestones
 
-1. Playable structural prototype (this build).
-2. Physical comedy and structural depth: ragdolls, two hands, throwing, player weight, jacks.
+1. Playable structural prototype. Done.
+2. Physical comedy and structural depth: ragdolls, two hands, throwing, player weight, jacks, and a
+   building of eight storeys at double size with elevators (this build).
 3. Real multiplayer: host-authoritative, 2-8 players.
 4. Strategic depth and content.
 5. Presentation and commercial polish.

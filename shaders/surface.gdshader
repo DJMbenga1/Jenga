@@ -8,6 +8,10 @@ instance uniform float cut_y = 1000.0;
 // rgb + strength. Used for target highlighting and the strain visualisation.
 instance uniform vec4 overlay = vec4(0.0);
 
+// Displacement at mid-span in local space, and which axes count as span (1 / half size, 0 = none).
+instance uniform vec3 bend = vec3(0.0);
+instance uniform vec3 bend_span = vec3(0.0);
+
 uniform vec3 cap_color : source_color = vec3(0.17, 0.14, 0.18);
 
 varying vec3 lp;
@@ -68,6 +72,8 @@ float line(float v, float width) {
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
+	vec3 along = clamp(vec3(1.0) - lp * lp * bend_span * bend_span, vec3(0.0), vec3(1.0));
+	VERTEX += bend * along.x * along.y * along.z;
 	world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
@@ -155,6 +161,14 @@ void fragment() {
 		float dark = line(c, 0.012 + 0.05 * damage) * reach;
 		tint = mix(tint, vec3(0.035, 0.028, 0.035), dark * 0.92);
 		tint *= 1.0 - 0.22 * damage;
+		if (pattern >= 1 && pattern <= 2 || pattern == 6) {
+			// The surface spalls off and shows what is inside: rough core and rusty bars.
+			float gone = smoothstep(0.02, 0.07, damage * 0.95 - 0.12 - noise(uv * 1.3 + 41.0));
+			vec3 core = vec3(0.23, 0.19, 0.17) * (0.7 + 0.6 * noise(uv * 9.0));
+			vec2 bar = abs(fract(uv / vec2(0.55, 0.8)) - 0.5) * vec2(0.55, 0.8);
+			core = mix(core, vec3(0.36, 0.13, 0.05), line(min(bar.x, bar.y), 0.035) * (pattern == 1 ? 1.0 : 0.0));
+			tint = mix(tint, core, gone * 0.9);
+		}
 	}
 
 	ALBEDO = tint;

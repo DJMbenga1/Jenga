@@ -47,7 +47,7 @@ static func create(graph: StructureGraph, ids: PackedInt32Array, bonds: PackedIn
 			var cs := CollisionShape3D.new()
 			var box := BoxShape3D.new()
 			# Slightly smaller than the mesh, so neighbours do not start out interpenetrating.
-			box.size = ((spec["size"] as Vector3) - Vector3.ONE * 0.1).max(Vector3.ONE * 0.03)
+			box.size = ((spec["size"] as Vector3) - Vector3.ONE * 0.1 * m.art_scale).max(Vector3.ONE * 0.05)
 			cs.shape = box
 			cs.transform = local * Transform3D(Basis(), spec["offset"])
 			c.add_child(cs)

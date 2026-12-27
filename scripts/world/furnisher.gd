@@ -23,21 +23,20 @@ func _reserve_paths(level: int) -> void:
 	for m in _bp.graph.members:
 		if m.level == level and m.style.get("opening", "") == "door":
 			var facing := m.rest.basis.z.abs()
-			var half := Vector2(0.65, 0.65) + Vector2(facing.x, facing.z) * 0.35
+			var half := (Vector2(0.65, 0.65) + Vector2(facing.x, facing.z) * 0.35) * _bp.scale
 			var c := Vector2(m.rest.origin.x, m.rest.origin.z)
 			_taken.append(Rect2(c - half, half * 2.0))
 		if m.level == level and m.kind == "door":
 			var half2 := Vector2(m.rest.basis.x.x, m.rest.basis.x.z).abs() * m.size.x * 0.5 + Vector2.ONE * 0.08
 			_taken.append(Rect2(Vector2(m.rest.origin.x, m.rest.origin.z) - half2, half2 * 2.0))
-	var st: Dictionary = _bp.def["stair"]
 	# Foot and head of the stairs, plus the whole flight.
-	_taken.append(Rect2(st["x0"] - 1.3, st["z0"], st["x1"] - st["x0"] + 2.6, st["z1"] - st["z0"]))
+	_taken.append(_bp.stair_rect().grow_individual(1.3 * _bp.scale, 0, 1.3 * _bp.scale, 0))
 
 
 func _furnish_room(building: Building, level: int, code: String, room: String) -> int:
 	var rect := _bp.room_rect(code)
 	var center := rect.get_center()
-	var inner := rect.grow(-0.16)
+	var inner := rect.grow(-0.16 * _bp.scale)
 	var placed := 0
 	for entry: Array in Tuning.file("furniture")["rooms"].get(room, []):
 		for flip in 4:
@@ -48,7 +47,7 @@ func _furnish_room(building: Building, level: int, code: String, room: String) -
 			var prop := PropBody.create(entry[0])
 			var turned := absf(facing.x) > 0.7
 			var foot := Vector2(prop.size.z, prop.size.x) if turned else Vector2(prop.size.x, prop.size.z)
-			var at := center + Vector2(entry[1] * fx, entry[2] * fz)
+			var at := center + Vector2(entry[1] * fx, entry[2] * fz) * _bp.scale
 			at = at.clamp(inner.position + foot * 0.5, inner.end - foot * 0.5)
 			var area := Rect2(at - foot * 0.5, foot)
 			if _blocked(area):
@@ -57,12 +56,14 @@ func _furnish_room(building: Building, level: int, code: String, room: String) -
 			_taken.append(area)
 			var y := level * _bp.height + prop.size.y * 0.5 + 0.005
 			prop.transform = Transform3D(Basis(Vector3.UP, atan2(facing.x, facing.y)), Vector3(at.x, y, at.y))
+			prop.value = Tuning.value_at(prop.value, level)
 			building.add_loose(prop)
 			placed += 1
 			if entry.size() > 4:
 				var small := PropBody.create(entry[4])
 				small.transform = prop.transform.translated(
 						Vector3(0, (prop.size.y + small.size.y) * 0.5 + 0.02, 0))
+				small.value = Tuning.value_at(small.value, level)
 				building.add_loose(small)
 				placed += 1
 			break

@@ -27,7 +27,7 @@ static func create(m: StructuralMember, size: Vector3, tint: Color) -> RubbleBod
 	r.max_hp = 0.0
 	r.material_id = m.material
 	r.label = "DEBRIS"
-	r.mass = maxf(4.0, m.mass / maxf(0.01, m.size.x * m.size.y * m.size.z)
+	r.mass = maxf(6.0, m.mass / maxf(0.01, m.size.x * m.size.y * m.size.z)
 			* size.x * size.y * size.z * 0.8)
 	r.collision_layer = Layers.RUBBLE
 	r.collision_mask = Layers.GROUND | Layers.MEMBER | Layers.LOOSE | Layers.RUBBLE

@@ -33,6 +33,7 @@ var _turn_card: Control
 var _turn_team: Label
 var _turn_quota: Label
 var _turn_hint: Label
+var _power: ProgressBar
 var _last_tick: int = -1
 var _frame: int = 0
 
@@ -163,6 +164,15 @@ func _build_tools() -> void:
 	_prompt.add_theme_color_override("font_outline_color", UiTheme.CHARCOAL)
 	_prompt.add_theme_constant_override("outline_size", 7)
 	left.add_child(_prompt)
+	_power = ProgressBar.new()
+	_power.custom_minimum_size = Vector2(120, 14)
+	_power.max_value = 1.0
+	_power.show_percentage = false
+	_power.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_power.add_theme_stylebox_override("background", UiTheme.box(UiTheme.PAPER, 2, 2, UiTheme.CHARCOAL, 0))
+	_power.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.ORANGE, 2, 2, UiTheme.CHARCOAL, 0))
+	_power.visible = false
+	_root.add_child(_power)
 
 
 func _build_duck_monitor() -> void:
@@ -184,8 +194,8 @@ func _build_duck_monitor() -> void:
 	_root.add_child(_duck_view)
 	_duck_cam = Camera3D.new()
 	_duck_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_duck_cam.size = 4.6
-	_duck_cam.far = 60.0
+	_duck_cam.size = 9.2
+	_duck_cam.far = 90.0
 	_duck_view.add_child(_duck_cam)
 	var pic := TextureRect.new()
 	pic.texture = _duck_view.get_texture()
@@ -313,6 +323,11 @@ func _update_clock() -> void:
 
 
 func _update_tag() -> void:
+	var charge := game.active_worker.throw_charge() if game.active_worker else -1.0
+	_power.visible = charge >= 0.0
+	if _power.visible:
+		_power.value = charge
+		_power.position = _root.get_local_mouse_position() + Vector2(-60, 26)
 	var t := player.target
 	_tag.visible = not t.is_empty() and game.can_act()
 	if not _tag.visible:
@@ -331,14 +346,22 @@ func _update_prompts() -> void:
 		_floor.text = ""
 		_prompt.text = ""
 		return
-	_floor.text = "FLOOR %d" % (cutaway.level + 1) if cutaway.level >= 0 else ""
+	_floor.text = ""
+	if cutaway.level >= 0:
+		_floor.text = "FLOOR %d   %d%% RATE" % [cutaway.level + 1, roundi(Tuning.height_factor(cutaway.level) * 100.0)]
 	var lines := PackedStringArray()
 	if w.state == Worker.State.TUMBLING:
 		lines.append("Please remain calm.")
 	elif w.state == Worker.State.CLIMBING:
-		lines.append("[W] climb   [Ctrl] down   [Space] step off")
+		lines.append("[W] climb   [Ctrl] down   [Space] %s" % ("leap off" if w._ladder.has("sections") else "step off"))
+	elif w.state == Worker.State.HANGING:
+		lines.append("[W] pull up   [A][D] shuffle   [Ctrl] let go")
 	elif is_instance_valid(w.carried):
-		lines.append("[F] put down   [Click] throw")
+		lines.append("[F] put down   [Hold click] throw")
+		if w.carried.mass > Worker.lift_limit(w.carried):
+			lines.append("Too heavy to lift alone. Your colleague can take the other end.")
+	elif is_instance_valid(w.lift):
+		lines.append("[Space] up   [Ctrl] down")
 	else:
 		var near := w.grab_candidate() if _frame % 6 == 0 else null
 		if _frame % 6 != 0:
@@ -347,8 +370,17 @@ func _update_prompts() -> void:
 			if near:
 				lines.append("[F] %s %s" % ["pick up" if near.mass <= Worker.LIFT_LIMIT_KG else "drag", near.label.to_lower()])
 			for l: Dictionary in w.ladders:
-				if Vector2(w.global_position.x - l["foot"].x, w.global_position.z - l["foot"].z).length() < 1.0:
-					lines.append("[Space] climb ladder")
+				if w.can_climb(l):
+					lines.append("[Space] climb %s" % ("drainpipe" if l.has("sections") else "ladder"))
+			var lift := world.lift_near(w)
+			if lift != null and lift.reachable(lift.stop_near(w.global_position.y)):
+				lines.append("[X] call the %s" % ("elevator" if lift.kind == "elevator" else "goods hoist"))
+			if player.tool_id in ["jack", "brace"] and int(game.equipment.get(player.tool_id, 0)) != 0:
+				var spot := world.support_spot(w, player.tool_id)
+				lines.append(spot["why"] if spot.has("why") else "[Click] set up %s%s" % ["jack" if player.tool_id == "jack" else "prop",
+						" on the %s" % (spot["base"] as PropBody).label.to_lower() if spot["base"] != null else ""])
+			elif player.tool_id == "strap" and int(game.equipment.get("strap", 0)) != 0:
+				lines.append("[Click] strap a column, beam, wall or floor")
 			if game.phase == MatchController.Phase.SABOTAGE and (game.ledger.is_met() or world.live_bombs() > 0):
 				lines.append("[Enter] clock out")
 			if game.phase == MatchController.Phase.SANDBOX and world.live_bombs() > 0:
@@ -358,8 +390,8 @@ func _update_prompts() -> void:
 
 func _update_duck() -> void:
 	var duck := world.duck
-	var at := duck.global_position + Vector3(0, 1.25, 0)
-	_duck_cam.global_position = at + Vector3(0.65, 0.42, 1.0).normalized() * 20.0
+	var at := duck.global_position + Vector3(0, 2.5, 0)
+	_duck_cam.global_position = at + Vector3(0.65, 0.42, 1.0).normalized() * 40.0
 	_duck_cam.look_at(at)
 	if _frame % 3 == 0:
 		_duck_view.render_target_update_mode = SubViewport.UPDATE_ONCE

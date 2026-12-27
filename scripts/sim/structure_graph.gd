@@ -31,6 +31,10 @@ var last_iterations: int = 0
 var last_residual: float = 0.0
 var failures_total: int = 0
 
+## Set by scale_up. New joints and loads have to follow the same proportions.
+var length_scale: float = 1.0
+var force_scale: float = 1.0
+
 var _by_key: Dictionary = {}
 var _dirty: bool = true
 var _topology_changed: bool = true
@@ -86,6 +90,57 @@ func connect_members(a: int, b: int, type: String, position: Vector3, axis: Vect
 	return j
 
 
+## Enlarges a finished design. Every length grows by `length` and every force by `force`; stiffness
+## and strength follow, so utilisations stay what they were at design size.
+func scale_up(length: float, force: float) -> void:
+	length_scale = length
+	force_scale = force
+	for m in members:
+		m.size *= length
+		m.rest.origin *= length
+		m.mass *= force
+		m.art_scale = length
+		for b: Dictionary in m.boxes:
+			b["size"] = (b["size"] as Vector3) * length
+			b["offset"] = (b["offset"] as Vector3) * length
+	for j in joints:
+		j.scale_by(force, length)
+
+
+## Wedges a jack or prop between a floor and a ceiling while the building stands.
+## `floor_id` may be StructuralJoint.GROUND.
+func add_support(kind: String, material: String, floor_id: int, ceiling_id: int, foot: Vector3,
+		height: float, width: float, preload_force: float) -> StructuralMember:
+	var level := 0 if floor_id < 0 else members[floor_id].level
+	var m := add_member("T%d/%s" % [members.size(), kind], kind, material, level, Vector3(width, height, width),
+			Transform3D(Basis(), foot + Vector3(0, height * 0.5, 0)), 0.5)
+	m.art_scale = 1.0
+	m.fresh = true
+	m.temporary = true
+	m.preload_force = preload_force
+	for end in [[floor_id, m.id, kind + "_foot", foot], [m.id, ceiling_id, kind + "_head", foot + Vector3(0, height, 0)]]:
+		var j := connect_members(end[0], end[1], end[2], (end[3] as Vector3) / length_scale, Vector3.UP)
+		j.scale_by(force_scale, length_scale)
+	_mark_topology()
+	return m
+
+
+## Straps a member: heals it and strengthens all its connections. Works once per member.
+func reinforce(member_id: int, factor: float) -> bool:
+	var m := members[member_id]
+	if not m.is_intact() or m.reinforced or m.host_id >= 0:
+		return false
+	m.reinforced = true
+	m.max_hp *= factor
+	m.hp = m.max_hp
+	m.creep = 0.0
+	for jid in m.joint_ids:
+		if not joints[jid].broken:
+			joints[jid].reinforce(factor)
+	_dirty = true
+	return true
+
+
 func host(member_id: int, host_id: int) -> void:
 	members[member_id].host_id = host_id
 	members[host_id].hosted_ids.append(member_id)
@@ -107,6 +162,14 @@ func damage(member_id: int, amount: float) -> bool:
 	if absf(m.damage_ratio() - before) > 0.05:
 		_dirty = true
 	return m.hp <= 0.0
+
+
+## A sudden extra shock on a member that is already near its limit.
+func stress(member_id: int, amount: float) -> void:
+	var m := members[member_id]
+	if m.is_intact():
+		m.creep = minf(0.99, m.creep + amount)
+		_dirty = true
 
 
 ## Takes a member out of the structure. Hosted members it carried are released as islands.
@@ -265,6 +328,10 @@ func _build_job() -> FrameSolver:
 		s.u.append(m.displacement)
 		s.w.append(m.rotation)
 	s.node_count = _job_nodes.size()
+	for id in _job_nodes:
+		var jack := members[id]
+		if jack.preload_force > 0.0:
+			_push_apart(s, index, jack)
 	var soft := Tuning.sim("damaged_stiffness")
 	for j in joints:
 		if j.broken:
@@ -287,6 +354,18 @@ func _build_job() -> FrameSolver:
 	return s
 
 
+## A pumped jack lifts what is above it and leans on what is below.
+func _push_apart(s: FrameSolver, index: PackedInt32Array, jack: StructuralMember) -> void:
+	for jid in jack.joint_ids:
+		var j := joints[jid]
+		var id := j.other(jack.id)
+		if j.broken or id < 0:
+			continue
+		var f := Vector3(0, jack.preload_force if j.a == jack.id else -jack.preload_force, 0)
+		s.force[index[id]] += f
+		s.torque[index[id]] += (j.position - members[id].rest.origin).cross(f)
+
+
 func _joint_damage(j: StructuralJoint) -> float:
 	var d := maxf(j.damage, members[j.b].damage_ratio())
 	if j.a != StructuralJoint.GROUND:
@@ -306,7 +385,8 @@ func _collect() -> void:
 		m.displacement = s.u[i]
 		m.rotation = s.w[i]
 		m.strain = 0.0
-		if not _has_baseline:
+		if not _has_baseline or m.fresh:
+			m.fresh = false
 			m.rest_displacement = m.displacement
 			m.rest_rotation = m.rotation
 	_has_baseline = true
@@ -317,6 +397,10 @@ func _collect() -> void:
 		var f := s.joint_force[i]
 		j.axial = f.dot(j.axis)
 		j.shear = (f - j.axis * j.axial).length()
+		# The push of a pumped jack comes on top of what its springs carry.
+		j.axial -= members[j.b].preload_force
+		if j.a != StructuralJoint.GROUND:
+			j.axial -= members[j.a].preload_force
 		j.moment = s.joint_moment[i].length()
 	_refresh_utilisation()
 	solved.emit()

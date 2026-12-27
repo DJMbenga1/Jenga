@@ -49,5 +49,27 @@ func configure(joint_type: String, strength: float = 1.0) -> void:
 	fracture_energy = d["fracture"]
 
 
+## Turns a joint of the design into one of a building `length` times larger and `force` times heavier.
+func scale_by(force: float, length: float) -> void:
+	position *= length
+	kn *= force / length
+	ks *= force / length
+	kr *= force * length
+	cap_compression *= force
+	cap_tension *= force
+	cap_shear *= force
+	cap_moment *= force * length
+	fracture_energy *= force * length
+
+
+## Steel straps: heals the joint and raises its limits.
+func reinforce(factor: float) -> void:
+	damage = 0.0
+	cap_compression *= factor
+	cap_tension *= factor
+	cap_shear *= factor
+	cap_moment *= factor
+
+
 func other(member_id: int) -> int:
 	return b if a == member_id else a

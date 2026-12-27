@@ -13,12 +13,14 @@
 ## A new building
 
 Copy `data/buildings/apartment.json`. The grid lines, storeys, wall codes and room codes describe the whole
-layout. `BuildingBlueprint.load_building("name")` loads it, and `GameWorld.build()` picks which one.
+layout, at original size: `scale` and `mass_scale` enlarge it. `elevator`, `goods_hoist` and `drainpipes` name
+the wall segments they run along. An elevator needs the wall code `E` on each floor it should serve. `BuildingBlueprint.load_building("name")` loads it, and `GameWorld.build()` picks which one.
 
 ## New furniture
 
 Add it to `items` in `data/furniture.json`, place it in a room layout in the same file, and draw it in
-`scripts/art/furniture_art.gd`. Mass and hit points decide how it behaves.
+`scripts/art/furniture_art.gd`, all at original size. Mass and hit points decide how it behaves: above
+38 kg (95 kg once enlarged) one worker can only drag it.
 
 ## New equipment
 
@@ -27,6 +29,8 @@ Add it to `items` in `data/furniture.json`, place it in a room layout in the sam
    what spends it.
 3. Draw it in `scripts/ui/tool_icon.gd`, give the worker a held mesh in `worker_visual.gd`, and a key in
    `player_controller.gd`.
+
+Something that holds the building up goes through `building.add_support` or `building.reinforce_member`.
 
 Damage should go through `building.damage_member`, `damage_loose` or `explode`, so that credit, cracks and
 sound follow by themselves.
@@ -45,9 +49,9 @@ From the folder that contains `load-bearing-idiots`, with `godot` standing for t
 
 | Command | What it does |
 | --- | --- |
-| `godot --headless --fixed-fps 60 --path load-bearing-idiots -s res://tests/run_tests.gd` | All structural and rule tests. Add `-- s09` to run only matching ones. |
+| `godot --headless --fixed-fps 60 --path load-bearing-idiots -s res://tests/run_tests.gd` | All tests: structure (`s`), match rules (`m`), Milestone 2 (`p`). Add `-- s09` to run only matching ones. |
 | `godot --headless --fixed-fps 60 --path load-bearing-idiots -s res://tests/input_test.gd` | Menus, keyboard and mouse, with simulated presses and clicks |
-| `godot --headless --fixed-fps 60 --path load-bearing-idiots -s res://tests/bot_match.gd -- 3` | Bots play three complete matches |
+| `godot --headless --fixed-fps 60 --path load-bearing-idiots -s res://tests/bot_match.gd -- 3` | Bots play three complete matches. Add `- 11` for another random seed. |
 | `godot --path load-bearing-idiots -s res://tests/play_tour.gd -- <folder>` | Walks all floors, uses every tool, saves screenshots |
 | `godot --path load-bearing-idiots -s res://tests/watch_collapse.gd -- <folder> 25 L0/column/00 L0/column/01` | Removes components and logs what follows |
 | `godot --path load-bearing-idiots -s res://tests/profile.gd` | Measures frame times on this computer |

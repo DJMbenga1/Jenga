@@ -14,6 +14,9 @@ const ROOM_PATTERN := {
 	"hall": MeshKit.Pattern.BOARDS, "lobby": MeshKit.Pattern.TILE, "storage": MeshKit.Pattern.CONCRETE,
 }
 
+## Members soft enough to visibly bend, bow and buckle under load.
+const BENDING := ["column", "beam", "slab", "wall", "bearing", "balcony", "jack", "brace"]
+
 static var _cache: Dictionary = {}
 
 
@@ -25,8 +28,16 @@ static func mesh_for(m: StructuralMember, room_floors: Dictionary) -> ArrayMesh:
 	return _cache[key]
 
 
-static func _build(m: StructuralMember, room_floors: Dictionary) -> ArrayMesh:
+## Draws at design size, then enlarges.
+static func _build(real: StructuralMember, room_floors: Dictionary) -> ArrayMesh:
 	var kit := MeshKit.new()
+	var m := StructuralMember.new()
+	m.kind = real.kind
+	m.material = real.material
+	m.style = real.style
+	m.size = real.size / real.art_scale
+	m.boxes = real.boxes.map(func(b: Dictionary) -> Dictionary:
+		return {"size": b["size"] / real.art_scale, "offset": b["offset"] / real.art_scale})
 	var s := m.size
 	match m.kind:
 		"column":
@@ -63,7 +74,15 @@ static func _build(m: StructuralMember, room_floors: Dictionary) -> ArrayMesh:
 			kit.ball(Vector3.ONE * 0.055, Vector3(s.x * 0.38, -0.05, -s.z * 0.5 - 0.04), Color("f2c14b"), 8)
 		"window":
 			kit.box(s, Vector3.ZERO, Color.WHITE, MeshKit.Pattern.PLAIN, 0.01)
-			return kit.commit(MeshKit.glass_material())
+			return kit.enlarge(real.art_scale).commit(MeshKit.glass_material())
+		"mast":
+			_mast(kit, m)
+		"pipe":
+			_pipe(kit, s)
+		"jack":
+			_jack(kit, s)
+		"brace":
+			_brace(kit, s)
 		"platform":
 			kit.box(s, Vector3.ZERO, Color("e8a21c"), MeshKit.Pattern.HAZARD, 0.04)
 			kit.box(Vector3(s.x - 0.2, 0.06, s.z - 0.2), Vector3(0, s.y * 0.5, 0), Color("d9d2c4"),
@@ -74,7 +93,47 @@ static func _build(m: StructuralMember, room_floors: Dictionary) -> ArrayMesh:
 							MeshKit.Pattern.STEEL, 0.03)
 		_:
 			kit.box(s)
+	kit.enlarge(real.art_scale)
+	if m.kind in BENDING:
+		kit.subdivide(1.25)
 	return kit.commit()
+
+
+static func _mast(kit: MeshKit, m: StructuralMember) -> void:
+	var s := m.size
+	var paint := Color("e8502e")
+	for b in m.boxes:
+		kit.box(b["size"], b["offset"], paint, MeshKit.Pattern.PLAIN, 0.02)
+	for y in [-1.0, 0.0, 1.0]:
+		kit.box(Vector3(0.07, 0.09, s.z), Vector3(0.62, y * s.y * 0.33, 0), STEEL, MeshKit.Pattern.PLAIN, 0.02)
+		for z in [-1.0, 1.0]:
+			kit.box(Vector3(0.68, 0.07, 0.07), Vector3(0.3, y * s.y * 0.33, z * (s.z * 0.5 - 0.05)), STEEL, MeshKit.Pattern.PLAIN, 0.02)
+			kit.box(Vector3(0.62, 0.07, 0.07), Vector3(-0.34, s.y * 0.36, z * (s.z * 0.5 - 0.05)), STEEL, MeshKit.Pattern.PLAIN, 0.02)
+
+
+static func _pipe(kit: MeshKit, s: Vector3) -> void:
+	var paint := Color("4c8c7d")
+	kit.cylinder(0.065, s.y, Vector3.ZERO, paint, MeshKit.Pattern.PLAIN, 12)
+	for y in [-0.42, -0.1, 0.22, 0.46]:
+		kit.cylinder(0.085, 0.07, Vector3(0, y * s.y, 0), paint.lightened(0.2), MeshKit.Pattern.PLAIN, 12)
+
+
+static func _jack(kit: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	kit.box(Vector3(s.x * 1.7, 0.12, s.z * 1.7), Vector3(0, -h + 0.06, 0), Color("3a3540"), MeshKit.Pattern.PLAIN, 0.03)
+	kit.cylinder(s.x * 0.5, s.y * 0.48, Vector3(0, -h + s.y * 0.25, 0), Color("e8502e"), MeshKit.Pattern.PLAIN, 18)
+	kit.cylinder(s.x * 0.53, 0.16, Vector3(0, -h + s.y * 0.48, 0), Color("f5b82e"), MeshKit.Pattern.PLAIN, 18)
+	kit.cylinder(s.x * 0.3, s.y * 0.52, Vector3(0, h - s.y * 0.27, 0), Color("d5dde2"), MeshKit.Pattern.PLAIN, 16)
+	kit.box(Vector3(s.x * 1.5, 0.14, s.z * 1.5), Vector3(0, h - 0.07, 0), Color.WHITE, MeshKit.Pattern.HAZARD, 0.03)
+	kit.box(Vector3(0.07, 0.07, 0.9), Vector3(0, -h + 0.5, 0.55), Color("3a3540"), MeshKit.Pattern.PLAIN, 0.02, Basis(Vector3.RIGHT, -0.5))
+
+
+static func _brace(kit: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	kit.box(Vector3(s.x * 0.8, s.y - 0.2, s.z * 0.8), Vector3.ZERO, TIMBER, MeshKit.Pattern.GRAIN, 0.03)
+	for e in [-1.0, 1.0]:
+		kit.box(Vector3(s.x * 2.4, 0.12, s.z * 1.5), Vector3(0, e * (h - 0.06), 0), TIMBER.darkened(0.2), MeshKit.Pattern.GRAIN, 0.03)
+	kit.box(Vector3(s.x * 0.86, 0.3, s.z * 0.86), Vector3(0, -h * 0.3, 0), Color.WHITE, MeshKit.Pattern.HAZARD, 0.02)
 
 
 static func _beam(kit: MeshKit, m: StructuralMember) -> void:
@@ -155,7 +214,7 @@ static func _wall(kit: MeshKit, m: StructuralMember) -> void:
 static func _stair(kit: MeshKit, m: StructuralMember) -> void:
 	var run: float = m.style["run"]
 	var rise: float = m.style["rise"]
-	var steps := 12
+	var steps := 24
 	# Undo the member's slope so treads are level.
 	var level := Basis(Vector3.BACK, atan2(rise, run)).inverse()
 	var surface := Vector3(0, m.size.y * 0.5, 0)

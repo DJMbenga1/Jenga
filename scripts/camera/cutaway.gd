@@ -5,13 +5,14 @@ extends Node
 
 const HIDDEN_LAYER := 1 << 1
 const NORMAL_LAYER := 1
-const OPEN_SKY := 40.0
-const STUB := 0.75
+const OPEN_SKY := 90.0
+const STUB := 0.95
 const FRONT_KINDS := ["wall", "bearing", "partition", "column", "window", "door"]
 
 var building: Building
 var camera: IsoCamera
 var viewer: Worker
+var lifts: Array[Elevator] = []
 ## Set false to show the whole exterior (detonation, inspection view).
 var enabled: bool = true
 ## Storey the viewer is on, or -1 outside.
@@ -38,12 +39,13 @@ func _process(delta: float) -> void:
 	var target := OPEN_SKY
 	if enabled and level >= 0:
 		target = level * h + h - building.blueprint.slab_t - building.blueprint.beam_d + 0.02
-	var start := minf(_slice, 19.0) if target < _slice else _slice
+	var start := minf(_slice, building.blueprint.roof_height() + 6.0) if target < _slice else _slice
 	_slice = lerpf(start, target, 1.0 - exp(-11.0 * delta))
 	if absf(_slice - target) < 0.02:
 		_slice = target
 	_apply_members(delta)
 	_apply_loose()
+	_apply_lifts()
 
 
 func _track_level() -> void:
@@ -96,9 +98,9 @@ func _apply_members(delta: float) -> void:
 		if want < 900.0 and now > base + bp.height:
 			now = base + bp.height
 		if want < 900.0:
-			cut = maxf(cut, move_toward(now, cut, delta * 14.0))
+			cut = maxf(cut, move_toward(now, cut, delta * 26.0))
 		elif now < base + bp.height and active and m.level == level:
-			cut = minf(cut, now + delta * 14.0)
+			cut = minf(cut, now + delta * 26.0)
 		if cut > OPEN_SKY - 1.0:
 			cut = 1000.0
 		if m.kind == "stair" and not hide:
@@ -113,9 +115,23 @@ func _apply_members(delta: float) -> void:
 			body.mesh.set_instance_shader_parameter("cut_y", cut)
 
 
+## Rails and cars in front of the opened floor would stand in the picture, so they are cut as well.
+func _apply_lifts() -> void:
+	var active := enabled and level >= 0
+	for l in lifts:
+		if l.tower != null:
+			var cut := 1000.0
+			if active:
+				cut = level * building.blueprint.height + STUB if l.out.dot(camera.toward_camera()) > 0.0 else _slice
+			l.tower.set_instance_shader_parameter("cut_y", cut)
+			l.tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if not l.broken:
+			l.visible = not active or l.global_position.y < level * building.blueprint.height + 1.0 or viewer.lift == l
+
+
 func _on_facade(o: Vector3) -> bool:
 	var f := building.blueprint.footprint
-	return absf(o.x) > f.end.x - 0.4 or absf(o.z) > f.end.y - 0.4
+	return absf(o.x) > f.end.x - 0.8 or absf(o.z) > f.end.y - 0.8
 
 
 func _set_hidden(node: MeshInstance3D, hidden: bool) -> void:

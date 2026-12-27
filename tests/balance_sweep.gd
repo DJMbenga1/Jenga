@@ -3,7 +3,6 @@ extends SceneTree
 ## end sooner) and prints how many turns the duck survives.
 ## godot --headless --path . -s res://tests/balance_sweep.gd -- <strength,strength,...> <matches> [bombs]
 
-const QUOTAS := [100, 150, 225, 325, 450, 600, 800, 800, 800, 800, 800, 800]
 const FRAME := ["column_base", "column_beam", "beam_beam", "beam_slab", "slab_slab", "wall_base", "wall_top"]
 
 
@@ -41,7 +40,7 @@ func _match(strength: float, bombs: int) -> Array:
 		var before := g.standing_value()
 		for b in bombs:
 			_bomb(g)
-		var quota: int = QUOTAS[mini(turn / 2, QUOTAS.size() - 1)]
+		var quota: int = DemolitionLedger.quota_for(turn / 2, before)["quota"]
 		var guard := 0
 		while before - g.standing_value() < quota and guard < 40:
 			guard += 1
@@ -66,7 +65,7 @@ func _pick(g: StructureGraph) -> StructuralMember:
 func _bomb(g: StructureGraph) -> void:
 	var c := _pick(g).rest.origin
 	for m in g.members:
-		if m.is_intact() and m.kind != "platform" and m.rest.origin.distance_to(c) < 1.5:
+		if m.is_intact() and m.kind != "platform" and m.rest.origin.distance_to(c) < 3.0:
 			g.remove(m.id, StructuralMember.State.DESTROYED)
 
 
@@ -80,7 +79,7 @@ func _smash(g: StructureGraph) -> void:
 
 ## Highest intact floor that would catch the duck platform.
 func _duck_level(g: StructureGraph) -> int:
-	for level in range(5, 0, -1):
+	for level in range(8, 0, -1):
 		for key in ["21", "31", "22", "32"]:
 			if g.find("L%d/slab/%s" % [level, key]).is_intact():
 				return level

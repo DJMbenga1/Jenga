@@ -9,6 +9,10 @@ const RUBBLE := 8
 const WORKER := 16
 ## Set only on things currently visible to the player, so aiming never hits hidden floors.
 const PICK := 32
+## Elevator cars. They carry their riders themselves instead of through the physics engine.
+const LIFT := 64
+## Corporate Assistance. Rubble ignores it, or crumbs in the hole it makes would hold up the weight.
+const WEIGHT := 128
 
-const SOLID := GROUND | MEMBER | LOOSE
-const ALL_BODIES := GROUND | MEMBER | LOOSE | RUBBLE | WORKER
+const SOLID := GROUND | MEMBER | LOOSE | LIFT | WEIGHT
+const ALL_BODIES := GROUND | MEMBER | LOOSE | RUBBLE | WORKER | LIFT | WEIGHT

@@ -9,7 +9,8 @@ func _init() -> void:
 	_run()
 
 
-## Samples `seconds` of play and prints average, 95th percentile and worst frame.
+## Samples `seconds` of play and prints average, 95th percentile and worst frame. The engine reports
+## physics and process as the peak of the last second, so those two are not averages.
 func sample(title: String, seconds: float) -> void:
 	var frames := PackedFloat32Array()
 	var physics := 0.0
@@ -41,7 +42,7 @@ func sample(title: String, seconds: float) -> void:
 	for f in frames:
 		total += f
 	frames.sort()
-	print("%-26s avg %5.1f ms  p95 %5.1f  worst %6.1f | gpu %4.1f  physics step %4.1f  process %4.1f  building tick %4.2f (worst %5.1f) | awake %d, loose %d, draws %d" % [
+	print("%-26s avg %5.1f ms  p95 %5.1f  worst %6.1f | gpu %4.1f  peak physics %4.1f  peak process %4.1f  building tick %4.2f (worst %5.1f) | awake %d, loose %d, draws %d" % [
 			title, total / n, frames[int(n * 0.95)], frames[-1], gpu / n, physics / n, process / n, tick / n, tick_worst,
 			awake, d.main.world.building.loose.size(),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
@@ -56,11 +57,22 @@ func _run() -> void:
 	await d.begin(true)
 	await d.seconds(2.0)
 	await sample("standing in the yard", 3.0)
+	d.main.wide_view = true
+	d.main._apply_view()
+	await d.seconds(2.0)
+	await sample("whole building in view", 3.0)
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+	await d.seconds(1.0)
+	await sample("the same, maximised", 3.0)
+	print("  maximised window is %s, 3D scale %.2f" % [root.size, root.scaling_3d_scale])
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	d.main.wide_view = false
+	d.main._apply_view()
 	await d.climb_to(2)
 	await d.seconds(1.0)
 	await sample("inside, floor 3", 3.0)
 	var b := d.main.world.building
-	b.explode(Vector3(-4.0, 4.0, 2.2), 2.1, 520.0, 9.0)
+	b.explode(Vector3(-8.0, 8.0, 4.4), 3.6, 400.0, 9.0)
 	await sample("one charge", 5.0)
 	for key in ["L0/column/00", "L0/column/01", "L0/column/02", "L0/column/10", "L0/column/11", "L0/column/12"]:
 		var m := b.graph.find(key)

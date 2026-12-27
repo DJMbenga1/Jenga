@@ -26,7 +26,7 @@ func _ready() -> void:
 	soft.emission = Color(0.25, 0.23, 0.2)
 	_puff_mesh.material = soft
 	_chip_mesh = BoxMesh.new()
-	_chip_mesh.size = Vector3(0.11, 0.07, 0.09)
+	_chip_mesh.size = Vector3(0.17, 0.11, 0.14)
 	var chip := StandardMaterial3D.new()
 	chip.vertex_color_use_as_albedo = true
 	chip.vertex_color_is_srgb = true
@@ -91,17 +91,17 @@ func _burst(mesh: Mesh, at: Vector3, amount: int, spread: float, size: float, co
 func _on_impact(at: Vector3, energy: float, material: String) -> void:
 	if energy > 60.0:
 		sfx.play("break_concrete", at, clampf(-14.0 + log(energy) * 2.2, -8.0, 2.0), 0.85, 0.09)
-		puff(at, 9, 1.4, 1.0)
+		puff(at, 10, 2.6, 1.8)
 		shake.emit(clampf(energy / 1500.0, 0.05, 0.4))
 	elif energy > 3.0:
 		sfx.play("thud" if material != "wood" else "hit_wood", at, clampf(-16.0 + log(energy) * 3.0, -14.0, -3.0), 1.0, 0.07)
-		puff(at, 4, 0.5, 0.45)
+		puff(at, 4, 0.8, 0.65)
 	elif energy > 0.15:
 		sfx.play("knock", at, clampf(-14.0 + energy * 3.0, -14.0, -6.0), 1.1, 0.08)
 
 
 func _on_shattered(at: Vector3, size: Vector3, material: String, tint: Color) -> void:
-	var big := size.length() > 1.6
+	var big := size.length() > 3.0
 	match material:
 		"glass":
 			sfx.play("break_glass", at, -3.0, 1.0, 0.06)
@@ -113,7 +113,7 @@ func _on_shattered(at: Vector3, size: Vector3, material: String, tint: Color) ->
 			sfx.play("hit_steel", at, 0.0, 0.8, 0.06)
 		_:
 			sfx.play("break_concrete", at, -1.0 if big else -6.0, 1.0, 0.06)
-	puff(at, 12 if big else 5, maxf(size.length() * 0.35, 0.4), 0.95 if big else 0.5,
+	puff(at, 12 if big else 5, maxf(size.length() * 0.35, 0.4), 1.6 if big else 0.6,
 			Color("e9dcc4").lerp(tint, 0.25))
 	chips(at, 14 if big else 8, tint)
 
@@ -130,9 +130,9 @@ func _on_exploded(at: Vector3, radius: float) -> void:
 	sfx.play("explosion", at, 2.0, 1.0, 0.0)
 	sfx.play("debris", at, -4.0, 1.0, 0.5)
 	shake.emit(0.75)
-	puff(at, 16, radius * 0.7, 1.5, Color("ffb347"), 0.45)
-	puff(at, 9, radius * 0.5, 1.0, Color("fff3c4"), 0.28)
-	puff(at + Vector3(0, 0.4, 0), 22, radius * 1.3, 1.5, Color("d8cbb6"), 2.0)
+	puff(at, 16, radius * 0.7, 2.6, Color("ffb347"), 0.45)
+	puff(at, 9, radius * 0.5, 1.8, Color("fff3c4"), 0.28)
+	puff(at + Vector3(0, 0.4, 0), 22, radius * 1.2, 2.7, Color("d8cbb6"), 2.0)
 	chips(at, 26, Color("8c7a68"), 8.0)
 	_vent(at)
 	var flash := OmniLight3D.new()
@@ -154,8 +154,8 @@ func _vent(at: Vector3) -> void:
 	for side: Vector3 in [Vector3(f.end.x + 0.4, at.y, at.z), Vector3(f.position.x - 0.4, at.y, at.z),
 			Vector3(at.x, at.y, f.end.y + 0.4), Vector3(at.x, at.y, f.position.y - 0.4)]:
 		var gap := side.distance_to(at)
-		if gap < 7.0:
-			var size := remap(gap, 0.0, 7.0, 1.7, 0.7)
+		if gap < 12.0:
+			var size := remap(gap, 0.0, 12.0, 2.9, 1.1)
 			puff(side, 7, size, size, Color("ffb347"), 0.5)
 			puff(side + Vector3(0, 0.5, 0), 14, size * 1.4, size, Color("d8cbb6"), 2.2)
 
@@ -165,6 +165,6 @@ func unease(delta: float, strain: float, near: Vector3) -> void:
 	_groan_wait -= delta * smoothstep(0.55, 1.2, strain)
 	if _groan_wait <= 0.0 and strain > 0.6:
 		_groan_wait = randf_range(1.6, 4.0)
-		var at := near + Vector3(randf_range(-4, 4), randf_range(1, 6), randf_range(-3, 3))
+		var at := near + Vector3(randf_range(-9, 9), randf_range(1, 16), randf_range(-7, 7))
 		sfx.play(["creak", "groan", "creak", "crack"].pick_random(), at, lerpf(-14.0, -3.0, clampf(strain - 0.5, 0.0, 1.0)), 0.9, 0.5)
 		puff(at, 4, 0.5, 0.28, Color("e9dcc4"), 1.4)

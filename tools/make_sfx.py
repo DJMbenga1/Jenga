@@ -100,6 +100,39 @@ def alarm():
     return horn / np.abs(horn).max() * 0.6
 
 
+def ding():
+    """Elevator bell: struck metal, partials that do not line up."""
+    t = np.arange(int(1.1 * RATE)) / RATE
+    x = sum(g * np.sin(2 * np.pi * f * t) * np.exp(-t * d) for f, g, d in
+            [(1180, 1, 5), (2790, .5, 8), (4630, .3, 13), (6900, .16, 20)])
+    x[:60] *= np.linspace(0, 1, 60)
+    return x / np.abs(x).max() * 0.5
+
+
+def motor():
+    """Winch: a rough low buzz with gear chatter."""
+    t = np.arange(int(0.62 * RATE)) / RATE
+    noise = np.random.default_rng(9).normal(0, 1, len(t))
+    buzz = np.tanh(2 * np.sin(2 * np.pi * 58 * t) + 1.1 * np.sin(2 * np.pi * 116 * t + 1))
+    chatter = sosfilt(butter(2, [700, 2600], "band", fs=RATE, output="sos"), noise) * (np.sin(2 * np.pi * 23 * t) > 0.2)
+    x = highpass(buzz * 0.7 + chatter * 0.8, 60)
+    x *= np.minimum(1, t / 0.06) * np.clip((0.62 - t) / 0.08, 0, 1)
+    return x / np.abs(x).max() * 0.55
+
+
+def ratchet():
+    """Jack being pumped: five quick metal clicks, each a bit tighter."""
+    out = np.zeros(int(0.75 * RATE))
+    rng = np.random.default_rng(3)
+    for i in range(5):
+        t = np.arange(int(0.09 * RATE)) / RATE
+        f = 1500 + 160 * i
+        c = (np.sin(2 * np.pi * f * t) + .7 * np.sin(2 * np.pi * f * 2.37 * t)) * np.exp(-t * 90) + rng.normal(0, .7, len(t)) * np.exp(-t * 160)
+        at = int((0.02 + i * 0.13) * RATE)
+        out[at:at + len(c)] += c
+    return out / np.abs(out).max() * 0.6
+
+
 def loop(x, seconds, cross=1.0):
     n, c = int(seconds * RATE), int(cross * RATE)
     x = np.resize(x, n + c)
@@ -109,6 +142,11 @@ def loop(x, seconds, cross=1.0):
 
 
 OUT.mkdir(parents=True, exist_ok=True)
+SYNTH = {"ding": ding, "motor": motor, "ratchet": ratchet, "alarm": alarm}
+if "--synth-only" in sys.argv:  # These need no recordings.
+    for name, make in SYNTH.items():
+        save(name, make())
+    sys.exit()
 S = {}
 for i in range(3):
     p = [1.0, 0.93, 1.07][i]
@@ -137,7 +175,7 @@ S["paper"] = mix([L(F + "181054.mp3", 0, 0, 1.0, 1.0)], .6)
 S["squeak_0"] = squeak(620, 1180, .26, .01)
 S["squeak_1"] = np.concatenate([squeak(700, 1350, .15, .02), np.zeros(1500), squeak(640, 1500, .2, .03)])
 S["squeak_final"] = np.concatenate([squeak(700, 1500, .18, .02), np.zeros(1800), squeak(900, 420, .95, .05)])
-S["alarm"] = alarm()
+S.update({name: make() for name, make in SYNTH.items()})
 room = loop(load(F + "734663.mp3"), 7.0)
 S["ambience"] = room / np.abs(room).max() * .4
 for name, x in S.items():
@@ -146,5 +184,5 @@ seconds = sum(len(x) for x in S.values()) / RATE
 print(f"{len(S)} sounds, {seconds:.0f} s total, sources: {len(used)}")
 (OUT / "CREDITS.md").write_text(
     "# Sound sources\n\nAll recordings below are CC0 (public domain): Kenney (kenney.nl) and Freesound contributors.\n"
-    "`squeak_*` and `alarm` are synthesised by tools/make_sfx.py.\n\n"
+    "`squeak_*`, `alarm`, `ding`, `motor` and `ratchet` are synthesised by tools/make_sfx.py.\n\n"
     + "\n".join(f"- {n}" for n in sorted(used)) + "\n", encoding="utf-8")

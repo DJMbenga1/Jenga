@@ -42,6 +42,16 @@ var rotation := Vector3.ZERO
 var rest_displacement := Vector3.ZERO
 var rest_rotation := Vector3.ZERO
 
+## How much larger the member is than its design. Meshes are drawn at design size and enlarged.
+var art_scale: float = 1.0
+## Added after construction. Its first solved pose counts as undeflected.
+var fresh: bool = false
+## Upward push (kN) a jack exerts between the members at its foot and head.
+var preload_force: float = 0.0
+var reinforced: bool = false
+## Someone set it up on purpose: jacks and props are never worth points.
+var temporary: bool = false
+
 ## Presentation hints written by the building definition, ignored by the simulation.
 var style: Dictionary = {}
 ## Collision boxes: Array of {"size": Vector3, "offset": Vector3}. Empty means one box of `size`.
@@ -57,4 +67,6 @@ func is_intact() -> bool:
 
 
 func label() -> String:
-	return "%s %s" % [Tuning.material(material)["label"], Tuning.component(kind)["label"]]
+	if temporary:
+		return Tuning.component(kind)["label"]
+	return ("REINFORCED " if reinforced else "") + "%s %s" % [Tuning.material(material)["label"], Tuning.component(kind)["label"]]

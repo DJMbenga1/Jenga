@@ -19,7 +19,7 @@ func _run() -> void:
 	await d.seconds(0.4)
 	game.time_left = 600.0
 	print("entered building: %s" % (await d.climb_to(0) == 0))
-	for level in range(1, 5):
+	for level in range(1, 8):
 		var up := await d.up_one()
 		await d.seconds(0.6)
 		print("reached storey %d: %s" % [level + 1, up])
@@ -31,14 +31,8 @@ func _run() -> void:
 	d.main.camera.rotate_quarter(1)
 	await d.seconds(0.9)
 
-	await d.walk_to(Vector3(1.2, 0, 0.0))
-	var wall := ""
-	var best := 2.2
-	for m in world.building.graph.members:
-		var gap := m.rest.origin.distance_to(d.worker().chest())
-		if m.kind in ["partition", "bearing"] and m.level == 4 and m.is_intact() and gap < best:
-			wall = m.key
-			best = gap
+	await d.walk_to(Vector3(2.4, 0, 0.0))
+	var wall := d.nearest(["partition", "bearing"])
 	print("hammering '%s'" % wall)
 	if wall != "":
 		print("blows: %d, progress %d" % [await d.hammer(wall), game.ledger.progress()])

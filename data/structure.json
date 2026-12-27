@@ -21,7 +21,11 @@
     "window":    {"label": "WINDOW",         "hp": 8,   "value": 5,   "structural": false, "vertical": false},
     "door":      {"label": "DOOR",           "hp": 45,  "value": 20,  "structural": false, "vertical": false},
     "parapet":   {"label": "PARAPET",        "hp": 60,  "value": 10,  "structural": false, "vertical": false},
-    "railing":   {"label": "RAILING",        "hp": 30,  "value": 5,   "structural": false, "vertical": false}
+    "railing":   {"label": "RAILING",        "hp": 30,  "value": 5,   "structural": false, "vertical": false},
+    "mast":      {"label": "ELEVATOR MAST",  "hp": 110, "value": 25,  "structural": false, "vertical": false},
+    "pipe":      {"label": "DRAINPIPE",      "hp": 40,  "value": 5,   "structural": false, "vertical": false},
+    "jack":      {"label": "HYDRAULIC JACK", "hp": 200, "value": 0,   "structural": false, "vertical": true},
+    "brace":     {"label": "TIMBER PROP",    "hp": 90,  "value": 0,   "structural": false, "vertical": true}
   },
   "joints": {
     "column_base": {"kn": 250000, "ks": 60000, "kr": 40000, "comp": 1550, "tens": 120, "shear": 260, "moment": 340, "fracture": 26},
@@ -31,8 +35,12 @@
     "slab_slab":   {"kn": 50000,  "ks": 20000, "kr": 2500,  "comp": 160,  "tens": 80,  "shear": 48,  "moment": 40,  "fracture": 9},
     "wall_base":   {"kn": 100000, "ks": 30000, "kr": 5000,  "comp": 250,  "tens": 25,  "shear": 70,  "moment": 70,  "fracture": 6},
     "wall_top":    {"kn": 30000,  "ks": 8000,  "kr": 600,   "comp": 150,  "tens": 14,  "shear": 40,  "moment": 40,  "fracture": 4},
-    "stair_end":   {"kn": 30000,  "ks": 30000, "kr": 800,   "comp": 60,   "tens": 40,  "shear": 45,  "moment": 30,  "fracture": 8},
+    "stair_end":   {"kn": 30000,  "ks": 30000, "kr": 800,   "comp": 90,   "tens": 50,  "shear": 65,  "moment": 30,  "fracture": 8},
     "balcony":     {"kn": 40000,  "ks": 40000, "kr": 4000,  "comp": 60,   "tens": 60,  "shear": 40,  "moment": 24,  "fracture": 7},
+    "jack_foot":   {"kn": 160000, "ks": 30000, "kr": 3000,  "comp": 700,  "tens": 20,  "shear": 120, "moment": 90,  "fracture": 8},
+    "jack_head":   {"kn": 160000, "ks": 30000, "kr": 1500,  "comp": 700,  "tens": 20,  "shear": 120, "moment": 90,  "fracture": 8},
+    "brace_foot":  {"kn": 70000,  "ks": 15000, "kr": 1500,  "comp": 260,  "tens": 12,  "shear": 60,  "moment": 45,  "fracture": 5},
+    "brace_head":  {"kn": 70000,  "ks": 15000, "kr": 800,   "comp": 260,  "tens": 12,  "shear": 60,  "moment": 45,  "fracture": 5},
     "platform":    {"kn": 40000,  "ks": 30000, "kr": 5000,  "comp": 90,   "tens": 30,  "shear": 60,  "moment": 60,  "fracture": 40}
   },
   "sim": {
@@ -46,13 +54,14 @@
     "damaged_capacity": 0.4,
     "damaged_stiffness": 0.45,
     "visual_deflection_scale": 40.0,
-    "visual_deflection_max": 0.42,
-    "load_change_threshold": 0.8,
+    "visual_deflection_max": 0.7,
+    "visual_bend_max": 0.34,
+    "load_change_threshold": 2.0,
     "min_solve_interval": 0.12,
     "support_survey_interval": 0.4,
     "max_cluster_members": 26,
     "crush_capacity": {"column": 900, "bearing": 260, "wall": 200, "beam": 420, "slab": 420, "default": 110},
-    "max_loose_bodies": 330,
+    "max_loose_bodies": 520,
     "max_rubble": 110
   }
 }

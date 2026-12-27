@@ -48,33 +48,43 @@ func turn(index: int) -> float:
 	var start := Engine.get_physics_frames()
 	game.advance()
 	await d.seconds(0.2)
-	var level := randi() % 4
-	var reached := await d.climb_to(level)
+	var level := randi() % 6
+	var reached := -1
+	if randf() < 0.6:
+		reached = await d.climb_to(level)
+	else:
+		reached = await d.ride_to(level)
 	if reached < 0:
-		print("    could not get in, stopped at %s" % d.worker().global_position.snapped(Vector3.ONE * 0.01))
+		print("    could not get in, stopped at %s, %s, carrying %s" % [d.worker().global_position.snapped(Vector3.ONE * 0.01),
+				Worker.State.keys()[d.worker().state], d.worker().carried])
 		await d.shot("m%d_t%d_blocked" % [index, number])
-	var spots := [Vector3(1.2, 0, 0.6), Vector3(-1.2, 0, 0.6), Vector3(1.0, 0, 2.6), Vector3(-1.0, 0, 2.6)]
-	await d.walk_to(spots.pick_random(), 3.0)
+	var spots := [Vector3(2.6, 0, 1.4), Vector3(-2.6, 0, 1.4), Vector3(2.2, 0, 5.4), Vector3(-2.2, 0, 5.4)]
+	await d.walk_to(spots.pick_random(), 4.0)
 	for i in 2:
 		if game.phase != MatchController.Phase.SABOTAGE:
 			break
 		d.worker().input.aim_valid = false
 		d.worker().facing = [Vector3.LEFT, Vector3.RIGHT, Vector3.BACK].pick_random()
 		await d.use("bomb")
-		await d.walk_to(spots.pick_random(), 2.0)
+		await d.walk_to(spots.pick_random(), 3.0)
 	var guard := 0
-	while game.phase == MatchController.Phase.SABOTAGE and not game.ledger.is_met() and guard < 8:
+	while game.phase == MatchController.Phase.SABOTAGE and not game.ledger.is_met() and guard < 14:
 		guard += 1
 		var key := nearest_target()
 		if key == "":
-			if not await d.walk_to(spots.pick_random(), 2.0):
+			if not await d.walk_to(spots.pick_random(), 3.0):
 				continue
 		else:
-			await d.hammer(key, 6.0)
+			var m := world.building.graph.find(key)
+			if d.gap_to(m) > 2.0:
+				var there := (m.rest * (m.rest.affine_inverse() * d.worker().chest()).clamp(-m.size * 0.5, m.size * 0.5))
+				await d.walk_to(there, 3.0, false, 1.3)
+			if d.gap_to(m) < 2.3:
+				await d.hammer(key, 6.0)
 	if index == 0 and number < 6:
 		await d.shot("m0_t%d_inside" % number)
 	game.advance()
-	await d.walk_to(Vector3(-0.875, 0, 6.5), 4.0, true)
+	await d.walk_to(Vector3(-1.75, 0, 14.4), 4.0, true)
 	var t := 0.0
 	var settle_start := -1.0
 	var waited := 0.0
@@ -99,14 +109,4 @@ func turn(index: int) -> float:
 
 
 func nearest_target() -> String:
-	var w := d.worker()
-	var best := 2.6
-	var key := ""
-	for m in d.main.world.building.graph.members:
-		if not m.is_intact() or not m.kind in ["partition", "bearing", "wall", "column"]:
-			continue
-		var gap := m.rest.origin.distance_to(w.chest())
-		if gap < best:
-			best = gap
-			key = m.key
-	return key
+	return d.nearest(["partition", "bearing", "wall"], 9.0)

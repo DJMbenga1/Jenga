@@ -148,6 +148,60 @@ func append(verts: PackedVector3Array, normals: PackedVector3Array, colors: Pack
 	return self
 
 
+## Enlarges everything drawn so far.
+func enlarge(factor: float) -> MeshKit:
+	for i in _verts.size():
+		_verts[i] *= factor
+	return self
+
+
+## Splits long edges so the shader has vertices to bend. Shared edges split alike, so no gaps open.
+func subdivide(longest: float) -> MeshKit:
+	for round_index in 4:
+		var middle := {}
+		var out := PackedInt32Array()
+		for t in range(0, _indices.size(), 3):
+			var v := [_indices[t], _indices[t + 1], _indices[t + 2]]
+			var mids := [-1, -1, -1]
+			var cuts := 0
+			for e in 3:
+				var a: int = v[e]
+				var b: int = v[(e + 1) % 3]
+				if _verts[a].distance_to(_verts[b]) > longest:
+					mids[e] = _middle(a, b, middle)
+					cuts += 1
+			if cuts == 0:
+				out.append_array(v)
+			elif cuts == 3:
+				out.append_array([v[0], mids[0], mids[2], mids[0], v[1], mids[1], mids[2], mids[1], v[2], mids[0], mids[1], mids[2]])
+			else:
+				# Walk round the triangle including the new points, then fan from a new one.
+				var ring: Array = []
+				var first := 0
+				for e in 3:
+					ring.append(v[e])
+					if mids[e] >= 0:
+						first = ring.size()
+						ring.append(mids[e])
+				for k in range(1, ring.size() - 1):
+					out.append_array([ring[first], ring[(first + k) % ring.size()], ring[(first + k + 1) % ring.size()]])
+		var done := middle.is_empty()
+		_indices = out
+		if done:
+			break
+	return self
+
+
+func _middle(a: int, b: int, known: Dictionary) -> int:
+	var key := Vector2i(mini(a, b), maxi(a, b))
+	if not known.has(key):
+		known[key] = _verts.size()
+		_verts.append((_verts[a] + _verts[b]) * 0.5)
+		_normals.append((_normals[a] + _normals[b]).normalized())
+		_colors.append(_colors[a])
+	return known[key]
+
+
 func commit(material: Material = null) -> ArrayMesh:
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)

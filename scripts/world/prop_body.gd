@@ -8,20 +8,27 @@ var mesh: MeshInstance3D
 var _damage_shown: float = 0.0
 
 
+## Impact energy per hit point compared to design size: bigger furniture falls harder.
+static func toughness() -> float:
+	var f := Tuning.file("furniture")
+	return float(f["scale"]) * float(f["mass_scale"])
+
+
 static func create(id: String) -> PropBody:
-	var d: Dictionary = Tuning.file("furniture")["items"][id]
+	var f := Tuning.file("furniture")
+	var d: Dictionary = f["items"][id]
+	var design := Vector3(d["size"][0], d["size"][1], d["size"][2])
 	var p := PropBody.new()
 	p.item = id
 	p.name = id
-	var s: Array = d["size"]
-	p.size = Vector3(s[0], s[1], s[2])
-	p.mass = d["mass"]
+	p.size = design * float(f["scale"])
+	p.mass = float(d["mass"]) * float(f["mass_scale"])
 	p.max_hp = d["hp"]
 	p.hp = p.max_hp
 	p.value = int(d["value"])
 	p.label = d["label"]
 	p.material_id = d["material"]
-	p._build(FurnitureArt.mesh_for(id, p.size))
+	p._build(FurnitureArt.mesh_for(id, design, float(f["scale"])))
 	return p
 
 
@@ -55,7 +62,7 @@ static func bowling_ball() -> PropBody:
 func _build(m: ArrayMesh) -> void:
 	collision_layer = Layers.LOOSE | Layers.PICK
 	collision_mask = Layers.ALL_BODIES
-	setup_physics(0.6, 0.05, 5 if mass >= 12.0 else 2)
+	setup_physics(0.6, 0.05, 5 if mass >= 25.0 else 2)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = size

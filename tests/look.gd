@@ -18,7 +18,8 @@ func _run() -> void:
 	b.setup(BuildingBlueprint.load_building("apartment"))
 	var props := Furnisher.furnish(b)
 	var duck := Duck.new()
-	duck.position.y = 0.14
+	duck.position.y = 0.28
+	duck.scale = Vector3.ONE * 2.0
 	b.body_of(b.graph.find("ROOF/duck_platform").id).mesh.add_child(duck)
 	var cam := IsoCamera.new()
 	world.add_child(cam)
@@ -30,24 +31,24 @@ func _run() -> void:
 	print("draw calls %d, fps %d" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Engine.get_frames_per_second()])
 	print("awake after settle: %d of %d, moved strain %.2f" % [b.awake_count(), b.loose.size(), b.graph.max_strain()])
 	cam.mode = IsoCamera.Mode.CINEMATIC
-	cam.cinematic_focus = Vector3(0, 16.6, 0)
-	cam.cinematic_size = 6.0
+	cam.cinematic_focus = Vector3(0, 50.6, 0)
+	cam.cinematic_size = 12.0
 	cam.jump_to_target()
 	await _shot(out, "duck")
-	for level in [0, 1, 2, 3, 4]:
+	for level in b.blueprint.storeys:
 		for m in b.graph.members:
 			var body := b.body_of(m.id)
 			body.mesh.visible = m.level <= level
 			if m.level == level and m.kind in ["wall", "bearing", "partition", "column", "window"]:
 				if m.rest.origin.dot(cam.toward_camera()) > 0.5:
 					body.mesh.visible = m.kind != "window"
-					body.mesh.set_instance_shader_parameter("cut_y", level * 3.0 + 0.7)
+					body.mesh.set_instance_shader_parameter("cut_y", level * 6.0 + 0.95)
 				else:
 					body.mesh.set_instance_shader_parameter("cut_y", 1000.0)
 		for p in b.loose:
-			p.visible = p.position.y < level * 3.0 + 3.0
-		cam.cinematic_focus = Vector3(0, level * 3.0 + 0.5, 0)
-		cam.cinematic_size = 14.0
+			p.visible = p.position.y < level * 6.0 + 5.4
+		cam.cinematic_focus = Vector3(0, level * 6.0 + 1.0, 0)
+		cam.cinematic_size = 26.0
 		cam.jump_to_target()
 		await _shot(out, "floor%d" % level)
 	quit()

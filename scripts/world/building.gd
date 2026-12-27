@@ -9,6 +9,7 @@ signal impact(at: Vector3, energy: float, material: String)
 signal shattered(at: Vector3, size: Vector3, material: String, tint: Color)
 signal cracked(at: Vector3, material: String, severity: float)
 signal exploded(at: Vector3, radius: float)
+signal reinforced(at: Vector3)
 
 const STEEL_ENERGY_SHARE := 0.35
 const MAX_IMPACTS_PER_TICK := 10
@@ -28,6 +29,13 @@ var _survey_clock: float = 0.0
 var _moving: Dictionary = {}
 var _strain_seen: Dictionary = {}
 var _crushing: bool = false
+## Impact energy a hit point is worth, relative to design size.
+var _tough: float = 1.0
+## Weight relative to design size.
+var _heavy: float = 1.0
+var _room_floors: Dictionary = {}
+## Props set up on furniture: member id -> the PropBody they stand on.
+var _improvised: Dictionary = {}
 
 
 func setup(bp: BuildingBlueprint) -> void:
@@ -38,9 +46,11 @@ func setup(bp: BuildingBlueprint) -> void:
 	graph.member_failed.connect(_on_member_failed)
 	graph.joint_snapped.connect(_on_joint_snapped)
 	graph.solved.connect(_on_solved)
-	var floors: Dictionary = bp.def.get("room_floors", {})
+	_room_floors = bp.def.get("room_floors", {})
+	_heavy = graph.force_scale
+	_tough = graph.force_scale * graph.length_scale
 	for m in graph.members:
-		var b := MemberBody.create(m, floors)
+		var b := MemberBody.create(m, _room_floors)
 		add_child(b)
 		bodies[m.id] = b
 
@@ -57,6 +67,7 @@ func _physics_process(delta: float) -> void:
 	if _survey_clock >= Tuning.sim("support_survey_interval"):
 		_survey_clock = 0.0
 		_survey_loads()
+		_check_improvised()
 		_tidy()
 	graph.tick(delta)
 	_animate_deflection(delta)
@@ -91,7 +102,7 @@ func has_major_motion() -> bool:
 	if _crushing:
 		return true
 	for b in loose:
-		if not b.sleeping and b.mass > 90.0 and not b is RubbleBody:
+		if not b.sleeping and b.mass > 230.0 and not b is RubbleBody:
 			if b.linear_velocity.length() > 0.45 or b.angular_velocity.length() > 0.6:
 				return true
 	return false
@@ -122,6 +133,56 @@ func damage_member(id: int, amount: float, at: Vector3, push := Vector3.ZERO) ->
 	if amount > 6.0:
 		cracked.emit(at, m.material, clampf(amount / m.max_hp, 0.05, 1.0))
 	return false
+
+
+## Wedges a jack or timber prop between floor and ceiling. `base` is furniture it stands on, if any.
+func add_support(kind: String, floor_id: int, ceiling_id: int, foot: Vector3, height: float,
+		base: PropBody = null) -> MemberBody:
+	var d := Tuning.equipment(kind)
+	var m := graph.add_support(kind, d["material"], floor_id, ceiling_id, foot, height, d["width"], d.get("lift_kn", 0.0))
+	var b := MemberBody.create(m, _room_floors)
+	add_child(b)
+	bodies[m.id] = b
+	if base != null:
+		base.freeze = true
+		_improvised[m.id] = base
+	return b
+
+
+## Straps a cracked component. Returns false if it cannot be strapped (again).
+func reinforce_member(id: int, factor: float) -> bool:
+	if not bodies.has(id) or not graph.reinforce(id, factor):
+		return false
+	var body: MemberBody = bodies[id]
+	body.set_damage(0.0)
+	_strain_seen[id] = 0.0
+	body.add_straps()
+	reinforced.emit(body.global_position)
+	return true
+
+
+## Furniture carrying a prop is squeezed by it. Once either gives way, both come loose.
+func _check_improvised() -> void:
+	for id: int in _improvised.keys():
+		var base: Variant = _improvised[id]
+		var m := graph.members[id]
+		var gone := not is_instance_valid(base) or (base as PropBody).building == null
+		if m.is_intact() and not gone:
+			var load := 0.0
+			for jid in m.joint_ids:
+				if not graph.joints[jid].broken:
+					load = maxf(load, -graph.joints[jid].axial)
+			if load > (base as PropBody).max_hp * 1.6 * _heavy:
+				_break_prop(base)
+				gone = true
+		if gone and m.is_intact():
+			_drop_body(id).queue_free()
+			graph.remove(id, StructuralMember.State.DESTROYED)
+			_shatter(m, m.rest, Vector3.ZERO, Vector3.ZERO)
+		if gone or not m.is_intact():
+			_improvised.erase(id)
+			if not gone:
+				(base as PropBody).freeze = false
 
 
 func damage_loose(body: LooseBody, amount: float, at: Vector3, push := Vector3.ZERO) -> void:
@@ -156,7 +217,9 @@ func explode(at: Vector3, radius: float, amount: float, push: float) -> void:
 		var local := xf.affine_inverse() * at
 		var half := m.size * 0.5
 		var gap := local.distance_to(local.clamp(-half, half))
-		if gap < radius:
+		if m.kind == "window" and gap < radius * 3.0:
+			victims.append([m.id, 100.0])
+		elif gap < radius:
 			victims.append([m.id, amount * pow(1.0 - gap / radius, 0.8)])
 	for v in victims:
 		var m := graph.members[v[0]]
@@ -169,7 +232,7 @@ func explode(at: Vector3, radius: float, amount: float, push: float) -> void:
 			continue
 		var fall := 1.0 - d / reach
 		b.sleeping = false
-		b.apply_central_impulse((to.normalized() + Vector3.UP * 0.6) * push * fall * minf(b.mass, 400.0) / 60.0)
+		b.apply_central_impulse((to.normalized() + Vector3.UP * 0.6) * push * fall * minf(b.mass, 900.0) / 60.0)
 		if d < radius:
 			damage_loose(b, amount * fall, at)
 	for w in workers:
@@ -184,7 +247,8 @@ func _credit(m: StructuralMember, at: Vector3) -> void:
 	if m.credited:
 		return
 	m.credited = true
-	component_lost.emit(m.label(), m.value, m.structural, at, m.kind)
+	if not m.temporary:
+		component_lost.emit(m.label(), m.value, m.structural, at, m.kind)
 
 
 func _destroy_member(id: int, push: Vector3) -> void:
@@ -208,6 +272,8 @@ func _drop_body(id: int) -> MeshInstance3D:
 	wake_near(b.position, graph.members[id].size.length() * 0.5)
 	mesh.visible = true
 	mesh.set_instance_shader_parameter("cut_y", 1000.0)
+	# Loose members are no longer bent by the load they carried.
+	mesh.set_instance_shader_parameter("bend", b._bend * 0.35)
 	return mesh
 
 
@@ -256,7 +322,7 @@ func _on_island_detached(ids: PackedInt32Array) -> void:
 		var piece := ClusterBody.create(graph, group[0], group[1], poses, meshes, shown)
 		piece.fragile = large
 		add_loose(piece)
-	if mass > 1500.0:
+	if mass > 1500.0 * _heavy:
 		cracked.emit(center / mass, "concrete", 1.0)
 
 
@@ -371,18 +437,21 @@ func _mass_of(b: Variant) -> float:
 func _impact(body: LooseBody, other: Object, at: Vector3, speed: float, shape: int,
 		velocity: Vector3, spin: Vector3) -> void:
 	stats["impacts"] += 1
-	var energy := 0.5 * minf(body.mass, 60000.0) * speed * speed / 1000.0
-	impact.emit(at, energy, body.material_id)
+	var energy := 0.5 * minf(body.mass, 60000.0 * _heavy) * speed * speed / 1000.0
+	impact.emit(at, energy / _tough, body.material_id)
 	var passed := 0.0
 	if other is MemberBody:
 		var m := (other as MemberBody).member
-		var toughness: float = Tuning.material(m.material)["impact_kj_per_hp"]
+		var toughness: float = float(Tuning.material(m.material)["impact_kj_per_hp"]) * _tough
 		var needed := m.hp * toughness
 		if damage_member(m.id, energy / toughness, at, velocity * 0.25):
 			# Punching through costs energy; whatever is left keeps falling.
 			passed = sqrt(clampf(1.0 - needed / maxf(energy, 0.001), 0.0, 1.0))
 	elif other is LooseBody:
 		damage_loose(other, energy * 0.3 / _toughness(other), at)
+		var struck_body := other as LooseBody
+		if body.mass > struck_body.mass * 0.3 and struck_body.building != null and not struck_body.freeze:
+			struck_body.sleeping = false
 		energy *= 0.6
 	elif other is Node and (other as Node).has_method("knock"):
 		if energy > 0.25:
@@ -404,7 +473,10 @@ func _impact(body: LooseBody, other: Object, at: Vector3, speed: float, shape: i
 
 
 func _toughness(body: LooseBody) -> float:
-	return Tuning.material(body.material_id)["impact_kj_per_hp"]
+	var own: float = Tuning.material(body.material_id)["impact_kj_per_hp"]
+	if body is ClusterBody:
+		return own * _tough
+	return own * (PropBody.toughness() if body is PropBody else 1.0)
 
 
 ## Spends impact energy on the bonds nearest the hit, then rebuilds what is left as new clusters.
@@ -414,13 +486,13 @@ func _split_cluster(cluster: ClusterBody, at: Vector3, energy: float, struck: in
 	if struck >= 0:
 		var m := graph.members[struck]
 		if m.kind != "platform":
-			m.hp -= energy * STEEL_ENERGY_SHARE / float(Tuning.material(m.material)["impact_kj_per_hp"])
+			m.hp -= energy * STEEL_ENERGY_SHARE / (float(Tuning.material(m.material)["impact_kj_per_hp"]) * _tough)
 			(cluster.meshes[struck] as MeshInstance3D).set_instance_shader_parameter("damage", m.damage_ratio())
 			if m.hp <= 0.0:
 				broken_member = struck
 	var snapped := {}
 	var budget := energy * 0.45
-	if not cluster.bond_ids.is_empty() and budget > 3.0:
+	if not cluster.bond_ids.is_empty() and budget > 3.0 * _tough:
 		var order: Array = []
 		var inv := cluster.global_transform
 		for jid in cluster.bond_ids:
@@ -461,7 +533,7 @@ func _split_cluster(cluster: ClusterBody, at: Vector3, energy: float, struck: in
 		piece.fragile = cluster.fragile
 		var arm := piece.position - center
 		# Pieces away from the hit have not stopped yet: they keep most of their speed.
-		var keep := lerpf(0.25, 0.9, clampf(piece.position.distance_to(at) / 3.0, 0.0, 1.0))
+		var keep := lerpf(0.25, 0.9, clampf(piece.position.distance_to(at) / (3.0 * graph.length_scale), 0.0, 1.0))
 		piece.linear_velocity = (velocity + spin.cross(arm)) * maxf(keep, passed)
 		piece.angular_velocity = spin * keep + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.5
 		add_loose(piece)
@@ -509,7 +581,7 @@ func _shatter(m: StructuralMember, pose: Transform3D, push: Vector3, velocity: V
 	shattered.emit(pose.origin, m.size, m.material, tint)
 	if m.material == "glass" or m.kind == "railing":
 		return
-	var chunk: float = Tuning.material(m.material)["chunk"]
+	var chunk: float = float(Tuning.material(m.material)["chunk"]) * m.art_scale
 	var cells := Vector3i((m.size / chunk).round()).clamp(Vector3i.ONE, Vector3i(4, 4, 4))
 	var step := m.size / Vector3(cells)
 	for x in cells.x:
@@ -592,17 +664,19 @@ func _survey_loads() -> void:
 			var c := b as ClusterBody
 			c.age += Tuning.sim("support_survey_interval")
 			if c.age > 0.7 and c.member_ids.size() > 4 and c.linear_velocity.length() < 0.8 \
-					and c.lowest_member_height() > 1.7 and loose.size() < 340:
+					and c.lowest_member_height() > 1.7 * graph.length_scale \
+					and loose.size() < int(Tuning.sim("max_loose_bodies")):
 				_crushing = true
 				_crumble(c)
 				continue
-		if weight > 60.0:
+		if weight > 60.0 * _heavy:
 			_crush(b, weight, float(carried.get(b, 0.0)))
 	for w in workers:
 		if w.has_method("ground_contact"):
 			var c: Dictionary = w.ground_contact()
 			if not c.is_empty():
-				_pass_down(c, w.weight_kg() * g, loads, carried, null)
+				# Workers count for as much as they would in a building of design size.
+				_pass_down(c, w.weight_kg() * g * _heavy, loads, carried, null)
 	graph.set_live_loads(loads)
 	stats["survey_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 
@@ -611,14 +685,14 @@ func _survey_loads() -> void:
 ## balancing on one wall crushes that wall.
 func _crush(b: LooseBody, weight: float, on_top: float) -> void:
 	if b is RubbleBody:
-		if on_top > 20.0 + b.mass * 0.25:
+		if on_top > (20.0 + b.mass * 0.25 / _heavy) * _heavy:
 			_crushing = true
 			shattered.emit(b.global_position, Vector3.ONE * 0.5, b.material_id, Color("cbbba4"))
 			loose.erase(b)
 			(b as RubbleBody).retire()
 		return
 	if b is PropBody:
-		if b.max_hp > 0.0 and on_top > b.max_hp * 0.8:
+		if b.max_hp > 0.0 and on_top > b.max_hp * 0.8 * _heavy:
 			_crushing = true
 			_break_prop(b)
 		return
@@ -631,7 +705,7 @@ func _crush(b: LooseBody, weight: float, on_top: float) -> void:
 		var at: Vector3 = b.supports[s]
 		var id := cluster.member_near(at, graph)
 		var m := graph.members[id]
-		var over := share / float(caps.get(m.kind, caps["default"]))
+		var over := share / (float(caps.get(m.kind, caps["default"])) * _heavy)
 		if over > 1.0 and m.kind != "platform":
 			_crushing = true
 			damage_loose(cluster, m.max_hp * minf(over - 0.7, 1.5) * 0.5, at)
@@ -646,8 +720,17 @@ func _pass_down(supports: Dictionary, weight: float, loads: Dictionary, carried:
 			valid.append(s)
 	if valid.is_empty():
 		return
-	var share := weight / valid.size()
+	# A support near the centre of gravity takes more than one at the far edge.
+	var pull := PackedFloat64Array()
+	var total := 0.0
 	for s in valid:
+		var at: Vector3 = supports[s]
+		var arm := Vector2(at.x - from.global_position.x, at.z - from.global_position.z).length() if from != null else 0.0
+		pull.append(1.0 / (arm + 0.4))
+		total += pull[-1]
+	for i in valid.size():
+		var s: Variant = valid[i]
+		var share := weight * pull[i] / total
 		if s is MemberBody:
 			var m := (s as MemberBody).member
 			if m.host_id >= 0:
@@ -679,10 +762,20 @@ func _on_solved() -> void:
 		_show_strain(m, body)
 
 
+## Shoves the structure for a moment: a landing worker, a dropped safe. `kn` at design size.
+func jolt(member: StructuralMember, kn: float) -> void:
+	var m := member if member.host_id < 0 else graph.members[member.host_id]
+	if m.is_intact() and m.strain > 0.85:
+		graph.stress(m.id, clampf(kn / 60.0, 0.0, 0.35))
+
+
 ## Cracks appear with real damage and, more faintly, as a component nears its limit.
 func _show_strain(m: StructuralMember, body: MemberBody) -> void:
 	var visible_damage := maxf(m.damage_ratio(), clampf((m.strain - 0.55) * 0.9, 0.0, 0.55))
 	var seen: float = _strain_seen.get(m.id, 0.0)
+	var limit := Tuning.sim("visual_bend_max") * (0.45 if m.vertical else 1.0)
+	if body.set_strain_bend(limit * clampf(maxf((m.strain - 0.55) * 0.9, m.creep), 0.0, 1.0)):
+		_moving[m.id] = true
 	if absf(visible_damage - seen) > 0.04:
 		_strain_seen[m.id] = visible_damage
 		body.set_damage(visible_damage)
@@ -698,7 +791,9 @@ func _animate_deflection(delta: float) -> void:
 		var body: MemberBody = bodies[id]
 		if not body.advance(delta):
 			_moving.erase(id)
-			wake_near(body.position, body.member.size.length() * 0.5)
+			if body.offset.origin.distance_to(body.settled_offset) > 0.03:
+				body.settled_offset = body.offset.origin
+				wake_near(body.position, body.member.size.length() * 0.5)
 		for hid in body.member.hosted_ids:
 			if bodies.has(hid):
 				(bodies[hid] as MemberBody).apply_offset(body.offset, body.member.rest)

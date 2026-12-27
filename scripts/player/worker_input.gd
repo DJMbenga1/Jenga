@@ -11,6 +11,8 @@ var climb_down: bool = false
 var use: bool = false
 var grab: bool = false
 var throw: bool = false
+## Press the button of whatever is at hand: calls an elevator.
+var interact: bool = false
 var tool_id: String = "hammer"
 ## What the player points at.
 var aim_point := Vector3.ZERO
@@ -23,3 +25,4 @@ func clear_presses() -> void:
 	jump = false
 	grab = false
 	throw = false
+	interact = false

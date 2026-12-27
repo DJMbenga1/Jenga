@@ -12,6 +12,8 @@ const WINDOW_TOP := 2.0
 const WALL_THICKNESS := 0.2
 const PARTITION_THICKNESS := 0.12
 const BEAM_WIDTH := 0.3
+const MAST_GAP := 0.81
+const PIPE_GAP := 0.48
 
 var graph := StructureGraph.new()
 var def: Dictionary
@@ -23,6 +25,12 @@ var slab_t: float
 var beam_d: float
 ## Outer footprint in the XZ plane.
 var footprint := Rect2()
+## World size of one design metre.
+var scale: float = 1.0
+## Elevators on the facade, in world units: {"at", "out", "stops", "masts", "width"}.
+var lifts: Array = []
+## Climbable drainpipes: {"foot", "top", "out", "sections": member ids from the ground up}.
+var pipes: Array = []
 
 var _columns: Dictionary = {}
 var _beams_x: Dictionary = {}
@@ -84,7 +92,43 @@ func _build() -> void:
 		_add_exterior(level)
 		_add_interior(level)
 		_add_stair(level)
+	_add_lifts()
+	_add_pipes()
 	_add_roof()
+	_enlarge()
+
+
+## Scales the finished design to its real size and prices every component by its storey.
+func _enlarge() -> void:
+	scale = float(def.get("scale", 1.0))
+	graph.scale_up(scale, float(def.get("mass_scale", 1.0)))
+	height *= scale
+	slab_t *= scale
+	beam_d *= scale
+	footprint = Rect2(footprint.position * scale, footprint.size * scale)
+	for i in xs.size():
+		xs[i] *= scale
+	for i in zs.size():
+		zs[i] *= scale
+	for l: Dictionary in lifts:
+		l["at"] *= scale
+		l["width"] *= scale
+		l["stops"] = (l["stops"] as Array).map(func(y: float) -> float: return y * scale)
+	for p: Dictionary in pipes:
+		p["foot"] *= scale
+		p["top"] *= scale
+	for m in graph.members:
+		m.value = Tuning.value_at(m.value, storey_of(m.rest.origin.y))
+
+
+func storey_of(y: float) -> int:
+	return clampi(floori((y + 0.05) / height), 0, storeys)
+
+
+## The stairwell opening in world units.
+func stair_rect() -> Rect2:
+	var st: Dictionary = def["stair"]
+	return Rect2(Vector2(st["x0"], st["z0"]) * scale, Vector2(st["x1"] - st["x0"], st["z1"] - st["z0"]) * scale)
 
 
 # --- Frame --------------------------------------------------------------------------------------
@@ -256,13 +300,13 @@ func _exterior_segment(level: int, side: String, code: String, i: int, along_x: 
 	var opening := ""
 	if code == "O":
 		opening = "window"
-	elif code == "D" or code == "B":
+	elif code in ["D", "B", "E"]:
 		opening = "door"
 	var m := _wall_member("L%d/wall_%s/%d" % [level, side, i], "wall", "brick", level, seg,
 			outward, opening, WALL_THICKNESS)
 	m.style["tint"] = def["wall_colors"][level]
 	m.style["paint"] = _paint_at(level, m.rest.origin - outward * 0.6)
-	_join_wall(m, seg, level, 1.0 if opening == "" else 0.7)
+	_join_wall(m, seg, level, (1.0 if opening == "" else 0.7) * _wall_grade(level))
 	if opening == "window":
 		var h := WINDOW_TOP - WINDOW_SILL
 		var glass := graph.add_member(m.key + "/window", "window", "glass", level,
@@ -299,6 +343,11 @@ func _wall_member(key: String, kind: String, material: String, level: int, seg: 
 			fill += OPENING_WIDTH * WINDOW_SILL / (length * h)
 		m.mass *= fill
 	return m
+
+
+## Lower storeys carry more, so their walls are built stronger too.
+func _wall_grade(level: int) -> float:
+	return maxf(1.0, float(def["column_strength"][level]))
 
 
 func _join_wall(m: StructuralMember, seg: Dictionary, level: int, strength: float) -> void:
@@ -353,7 +402,7 @@ func _interior_segment(level: int, line_name: String, code: String, i: int, alon
 	m.style["paint_out"] = _paint_at(level, m.rest.origin + facing * 0.6)
 	if bearing:
 		m.style["tint"] = "c9715a"
-		_join_wall(m, seg, level, 1.6)
+		_join_wall(m, seg, level, 1.6 * _wall_grade(level))
 	elif level == 0:
 		graph.connect_members(StructuralJoint.GROUND, m.id, "wall_base",
 				m.rest.origin - Vector3(0, m.size.y * 0.5, 0), Vector3.UP)
@@ -406,6 +455,47 @@ func _add_stair(level: int) -> void:
 				Vector3(0, 0.6, -p.size.z * 0.5 + 0.06))
 
 
+func _add_lifts() -> void:
+	var stops: Array = []
+	for level in storeys + 1:
+		stops.append(level * height)
+	if def.has("elevator"):
+		var i: int = def["elevator"]["segment"]
+		var width: float = def["elevator"]["width"]
+		var line := xs.size() - 1
+		var masts := PackedInt32Array()
+		var at := Vector3(xs[line] + MAST_GAP, 0, _segment(storeys / 2, i, false, line)["pos"].z)
+		for level in storeys:
+			var m := graph.add_member("L%d/mast" % level, "mast", "steel", level, Vector3(0.14, height, width + 0.24),
+					Transform3D(Basis(), at + Vector3(0, (level + 0.5) * height, 0)), 0.2)
+			for z in [-1.0, 1.0]:
+				m.boxes.append({"size": Vector3(0.14, height, 0.1), "offset": Vector3(0, 0, z * (width * 0.5 + 0.07))})
+			graph.host(m.id, _beams_z[Vector3i(line, level + 1, i / 2)])
+			masts.append(m.id)
+		lifts.append({"kind": "elevator", "at": at, "out": Vector3.RIGHT, "stops": stops.duplicate(),
+				"masts": masts, "width": width})
+	if def.has("goods_hoist"):
+		var pos: Vector3 = _segment(storeys / 2, def["goods_hoist"]["segment"], true, zs.size() - 1)["pos"]
+		lifts.append({"kind": "hoist", "at": pos + Vector3(0, 0, 0.95), "out": Vector3.BACK,
+				"stops": stops.duplicate(), "masts": PackedInt32Array(), "width": 1.55})
+
+
+## Drainpipes run down column lines. Each storey is its own section and comes off with its column.
+func _add_pipes() -> void:
+	for d: Array in def.get("drainpipes", []):
+		var ix := int(d[0])
+		var iz := int(d[1])
+		var out := Vector3(0, 0, float(d[2]))
+		var at := Vector3(xs[ix], 0, zs[iz]) + out * PIPE_GAP
+		var ids := PackedInt32Array()
+		for level in storeys:
+			var m := graph.add_member("L%d/pipe/%d%d" % [level, ix, iz], "pipe", "steel", level,
+					Vector3(0.12, height, 0.12), Transform3D(Basis(), at + Vector3(0, (level + 0.5) * height, 0)), 0.3)
+			graph.host(m.id, _columns[Vector3i(ix, level, iz)])
+			ids.append(m.id)
+		pipes.append({"foot": at + out * 0.2, "top": storeys * height, "out": out, "sections": ids})
+
+
 func _add_roof() -> void:
 	var top := storeys
 	var count_x := (xs.size() - 1) * 2
@@ -430,8 +520,15 @@ func _add_roof() -> void:
 			graph.connect_members(panel, platform.id, "platform", side, Vector3.UP)
 
 
+## Elevators stop at the roof as well, so the parapet leaves a gap for them.
+func _lift_lands_on(k: Vector3i, outward: Vector3) -> bool:
+	if outward == Vector3.RIGHT and def.has("elevator"):
+		return k.z == int(def["elevator"]["segment"])
+	return outward == Vector3.BACK and def.has("goods_hoist") and k.x == int(def["goods_hoist"]["segment"])
+
+
 func _parapet(panel_key: Vector3i, outward: Vector3) -> void:
-	if not _panels.has(panel_key):
+	if not _panels.has(panel_key) or _lift_lands_on(panel_key, outward):
 		return
 	var p := graph.members[_panels[panel_key]]
 	var along_x := absf(outward.z) > 0.5

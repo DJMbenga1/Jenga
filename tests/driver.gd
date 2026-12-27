@@ -65,7 +65,7 @@ func walk_to(p: Vector3, limit := 7.0, run := false, near := 0.3) -> bool:
 
 ## From the yard, up the stairs to `level`. Returns the highest storey reached.
 func climb_to(level: int) -> int:
-	for p in [Vector3(-0.875, 0, 6.2), Vector3(-0.875, 0, 3.6), Vector3(0, 0, -1.2)]:
+	for p in [Vector3(-1.75, 0, 12.4), Vector3(-1.75, 0, 7.2), Vector3(0, 0, -2.4)]:
 		if not await walk_to(p):
 			return -1
 	var reached := 0
@@ -79,10 +79,54 @@ func climb_to(level: int) -> int:
 ## From the hall of one floor to the hall of the next.
 func up_one() -> bool:
 	var start := worker().global_position.y
-	for p in [Vector3(-2.75, 0, -1.2), Vector3(-2.75, 0, -3.27), Vector3(2.75, 0, -3.27), Vector3(2.75, 0, -1.2), Vector3(0, 0, -1.2)]:
+	for p in [Vector3(-5.5, 0, -2.4), Vector3(-5.5, 0, -6.54), Vector3(5.5, 0, -6.54), Vector3(5.5, 0, -2.4), Vector3(0, 0, -2.4)]:
 		if not await walk_to(p):
 			return false
-	return worker().global_position.y > start + 2.5
+	return worker().global_position.y > start + 5.0
+
+
+## From the yard into the goods hoist and up to `level`, then in through the door. Returns the storey reached.
+func ride_to(level: int) -> int:
+	var car: Elevator
+	for l in main.world.lifts:
+		if l.kind == "hoist":
+			car = l
+	var at := car.global_position
+	if not await walk_to(Vector3(at.x - car.half - 1.0, 0, at.z - 0.8), 8.0):
+		return -1
+	for i in 120:
+		if car.global_position.y < 0.05:
+			break
+		worker().input.interact = true
+		await seconds(0.2)
+	if not await walk_to(Vector3(at.x, 0, at.z - 0.8), 4.0) or worker().lift != car:
+		return -1
+	for i in level:
+		worker().input.jump = true
+		await seconds(0.1)
+	for i in 90:
+		if absf(car.global_position.y - level * 6.0) < 0.03:
+			break
+		await seconds(0.2)
+	await walk_to(Vector3(at.x, 0, 7.0), 4.0)
+	return roundi(worker().global_position.y / 6.0)
+
+
+## Distance from the worker's chest to the nearest point of a member.
+func gap_to(m: StructuralMember) -> float:
+	var local := m.rest.affine_inverse() * worker().chest()
+	return local.distance_to(local.clamp(-m.size * 0.5, m.size * 0.5))
+
+
+## The intact member of the given kinds closest to the worker, or "" if none on this storey is within `reach`.
+func nearest(kinds: Array, reach := 2.3) -> String:
+	var best := reach
+	var key := ""
+	for m in main.world.building.graph.members:
+		if m.is_intact() and m.kind in kinds and absf(m.rest.origin.y - worker().global_position.y - 3.0) < 2.0 and gap_to(m) < best:
+			best = gap_to(m)
+			key = m.key
+	return key
 
 
 ## Aims at a member and swings until it breaks. Returns the number of blows, or -1.
