@@ -4,18 +4,30 @@ extends CharacterBody3D
 
 signal footstep(at: Vector3)
 signal landed(at: Vector3, speed: float)
-signal swung(at: Vector3)
-signal hammer_hit(target: Node3D, at: Vector3)
+signal engine_started(tool_id: String)
+signal engine_stopped(at: Vector3)
+signal engine_coughed(at: Vector3)
+## Thrown off by a running motor, which carries on without its operator.
+signal lost_tool(tool_id: String, at: Vector3, dir: Vector3)
+signal slipped(at: Vector3)
 signal tool_used(tool_id: String)
 signal knocked_down(at: Vector3)
 signal threw(at: Vector3, strength: float)
 signal grabbed(body: LooseBody)
 signal got_up(at: Vector3)
+## `fresh` is the tool just taken out of the long box, or "".
+signal kit_changed(fresh: String)
+## Picked up a colleague. Neither of them asked.
+signal seized(at: Vector3)
 
-enum State { NORMAL, CLIMBING, HOISTING, HANGING, TUMBLING, RISING }
+enum State { NORMAL, CLIMBING, HOISTING, HANGING, TUMBLING, RISING, OPERATING, RIDING }
+enum Gesture { NONE, SIGN, WIND, SHOVE, BLOCK, HAMMER }
 
 const WALK_SPEED := 4.2
 const RUN_SPEED := 6.8
+const SLIP_SPEED := 5.0
+## Faster than this, running into somebody or something is on purpose.
+const BARGE_SPEED := 5.4
 const ACCELERATION := 30.0
 const AIR_ACCELERATION := 10.0
 const GRAVITY := 17.0
@@ -32,9 +44,11 @@ const DRAG_LIMIT_KG := 520.0
 const HELP_FACTOR := 1.6
 const HARD_LANDING := 9.2
 const HANG_DEPTH := 1.62
-const RISE_SECONDS := 0.6
-## The crew comes in different sizes, and floors can tell.
-const BUILD_KG := [88.0, 122.0, 74.0, 98.0]
+const RISE_SECONDS := 0.75
+## How far those who only watch stay away from the building.
+const KEEP_OFF := 1.5
+## Presses of the jump button that get somebody out of a colleague's hands.
+const WRIGGLES := 4
 
 var team: int = 0
 var index: int = 0
@@ -51,43 +65,90 @@ var fear: float = 0.0
 var cheer: float = 0.0
 var building: Building
 var ladders: Array = []
+## Ladders and harness lines of the companies.
+var routes: TeamRoutes
 ## Called with (worker, tool id). Decides whether equipment is available and applies its effect.
 var use_tool: Callable
 var visual: WorkerVisual
+## Played by whoever sits at this computer.
 var controlled: bool = false
+## Played by somebody, here or at another computer, and the name they gave.
+var played: bool = false
+var called: String = ""
+## Their company is not on duty: they may walk about outside, but not touch anything or go in.
+var visitor: bool = false
+## Another computer decides what becomes of this worker. This one shows it.
+var remote: bool = false
+## What it says: whether they stand on something, and what they have in hand.
+var stands: bool = false
+var shown_tool: String = ""
+## The colleague in this worker's hands, and whose hands this one is in.
+var held: Worker
+var held_by: Worker
+## Body, skin and hair. The crew comes in different sizes, and floors can tell.
+var look: WorkerLook
+## The trade this worker has this round: a role of equipment.json.
+var role: String = ""
+## What this worker carries out of the boxes, besides the kit of their trade.
+var pockets: Array[String] = [Tuning.shared_tools()[0]]
+## Motor tool that is running, and where it is pointing.
+var engine: String = ""
+var engine_dir := Vector3.BACK
+## Something pulling on this worker right now, in m/s. Set anew every tick by whatever pulls.
+var tug := Vector3.ZERO
+## Tools that are theirs, but that somebody else has walked off with.
+var mislaid: Array[String] = []
+## What the hands are doing when they hold no tool. Only protesters have the time for it.
+var gesture: Gesture = Gesture.NONE
+## The machine this worker drives (crane, forklift, drill tractor), and for how many seconds.
+var machine: Node3D
+var operating_for: float = 0.0
 
 var _shape: CollisionShape3D
+## Seconds in which the feet are only trying to keep up.
+var _stagger: float = 0.0
 var _support: Dictionary = {}
 var _coyote: float = 0.0
 var _fall_speed: float = 0.0
 var _stride: float = 0.0
-var _swing_clock: float = 0.0
-var _swing_hit_done: bool = true
+var _engine_time: float = 0.0
+var _engine_tick: float = 0.0
+var _engine_clicks: float = 0.0
+var _engine_drag := Vector3.ZERO
+var _was_using: bool = false
 var _cooldown: float = 0.0
 var _hoist_from := Vector3.ZERO
 var _hoist_to := Vector3.ZERO
 var _hoist_t: float = 0.0
 var _ladder: Dictionary = {}
+var _line: Dictionary = {}
+var _ride: float = 0.0
+var _ride_way: float = 1.0
 var _tumbler: Ragdoll
+var _slips: int = 0
 var _rise: float = 0.0
 var _hoist_arc: float = 0.0
 var _hold_yaw: float = 0.0
 var _charge: float = -1.0
 var _was_down: bool = false
-var _was_use: bool = false
 var _no_ladder: float = 0.0
+## The component a running tool last bit into. It carries on with that one when it has made its own hole.
+var _biting: MemberBody
 var _hang_dir := Vector3.ZERO
 var _hang_top: float = 0.0
 var _slip: float = 0.0
 var _tumble_left: float = 0.0
 var _tumble_total: float = 0.0
 var _home := Vector3.ZERO
+## Seconds in which even gasoline does not get this worker off their feet, so that they can walk out of it.
+var _footing: float = 0.0
+var _wriggles: int = 0
 
 
 func _ready() -> void:
 	_home = position
 	collision_layer = Layers.WORKER
-	collision_mask = Layers.SOLID | Layers.RUBBLE
+	collision_mask = Layers.SOLID | Layers.RUBBLE | Layers.PICKET
 	# Elevator cars move their riders directly.
 	platform_floor_layers = 0xFFFFFFFF & ~Layers.LIFT
 	floor_max_angle = deg_to_rad(52.0)
@@ -102,15 +163,74 @@ func _ready() -> void:
 	_shape.position.y = HEIGHT * 0.5
 	add_child(_shape)
 	visual = WorkerVisual.new()
-	visual.setup(team, index)
+	if look == null:
+		look = WorkerLook.roster(team * 8 + index, 1)[0]
+	visual.setup(team, index, look)
 	add_child(visual)
+
+
+func set_role(id: String) -> void:
+	if role != id:
+		stop_engine()
+		role = id
+		# What came out of the box of the old trade stays with the old trade.
+		pockets.assign(pockets.filter(func(t: String) -> bool: return Tuning.may_carry(id, t)))
+		kit_changed.emit("")
+
+
+## Everything this worker can use, in the order of the number keys.
+func tools() -> Array:
+	return (Tuning.role_tools(role) + pockets).filter(func(id: String) -> bool: return not id in mislaid)
+
+
+func has_tool(id: String) -> bool:
+	return not id in mislaid and (id in pockets or id in Tuning.role_tools(role))
+
+
+func drives() -> bool:
+	return Tuning.may_drive(role)
+
+
+## Somebody has taken it out of their hands.
+func mislay(id: String) -> void:
+	if engine == id:
+		stop_engine()
+	if not id in mislaid:
+		mislaid.append(id)
+	kit_changed.emit("")
+
+
+func get_back(id: String) -> void:
+	mislaid.erase(id)
+	kit_changed.emit(id)
+
+
+## What a new company tool would replace: the one in hand, or else the one carried longest. "" if there is room.
+func pocket_for(_id: String) -> String:
+	if pockets.size() < int(Tuning.file("equipment")["pockets"]):
+		return ""
+	return input.tool_id if input.tool_id in pockets else pockets[0]
+
+
+func pocket(id: String) -> void:
+	if id in mislaid:
+		get_back(id)  # A new one.
+		return
+	if has_tool(id) or not Tuning.may_carry(role, id):
+		return
+	var out := pocket_for(id)
+	if engine != "" and engine == out:
+		stop_engine()
+	pockets.erase(out)
+	pockets.append(id)
+	kit_changed.emit(id)
 
 
 func weight_kg() -> float:
 	var extra := 0.0
 	if is_instance_valid(carried) and carried.mass <= lift_limit(carried):
 		extra = carried.mass / (1.0 + carried.helpers.size())
-	return BUILD_KG[index % BUILD_KG.size()] + extra
+	return look.kg() + extra
 
 
 func ground_contact() -> Dictionary:
@@ -122,7 +242,12 @@ func is_down() -> bool:
 
 
 func is_carrying() -> bool:
-	return is_instance_valid(carried) or is_instance_valid(helping)
+	return is_instance_valid(carried) or is_instance_valid(helping) or is_instance_valid(held)
+
+
+## Whether the legs do what they are for.
+func on_ground() -> bool:
+	return stands if remote else is_on_floor()
 
 
 ## How far a throw is wound up, 0..1, or -1 when nobody is about to throw.
@@ -148,23 +273,53 @@ static func drag_limit(b: LooseBody) -> float:
 
 ## Current world position of the body, also while tumbling.
 func body_position() -> Vector3:
-	return _tumbler.torso.global_position - Vector3(0, 0.4, 0) if is_instance_valid(_tumbler) else global_position
+	return _tumbler.center() - Vector3(0, 0.4, 0) if is_instance_valid(_tumbler) else global_position
 
 
 func teleport(to: Vector3) -> void:
+	if is_instance_valid(held_by):
+		held_by.let_go()
 	_stop_tumbling()
 	drop()
+	stop_engine()
+	if state == State.OPERATING and is_instance_valid(machine):
+		machine.leave(self)
 	state = State.NORMAL
 	velocity = Vector3.ZERO
 	_charge = -1.0
 	lift = null
+	_slip_away()
 	global_position = to
 	_home = to
+
+
+## A body that is somewhere else all of a sudden counts as very fast, and would send whatever it touched after itself.
+## So for two ticks there is nothing to touch.
+func _slip_away() -> void:
+	if not is_inside_tree():
+		return
+	_slips += 1
+	var mine := _slips
+	collision_layer = 0
+	# Whoever is taken out of the world meanwhile has nothing more to wait for.
+	var tree := get_tree()
+	for k in 3:
+		await tree.physics_frame
+		if not is_inside_tree():
+			break
+	if mine == _slips:
+		_slips = 0
+		collision_layer = _own_layer()
+
+
+func _own_layer() -> int:
+	return Layers.WORKER
 
 
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	_no_ladder = maxf(0.0, _no_ladder - delta)
+	_footing = maxf(0.0, _footing - delta)
 	cheer = maxf(0.0, cheer - delta)
 	match state:
 		State.NORMAL:
@@ -175,37 +330,54 @@ func _physics_process(delta: float) -> void:
 			_hoist(delta)
 		State.HANGING:
 			_hang(delta)
+		State.RIDING:
+			_ride_line(delta)
 		State.TUMBLING:
 			_tumble(delta)
 		State.RISING:
 			_rise -= delta
 			if _rise <= 0.0:
 				state = State.NORMAL
-	_swing(delta)
+				_footing = 1.5
+		State.OPERATING:
+			_operate(delta)
+	_use(delta)
 	_carry(delta)
 	if state != State.TUMBLING and global_position.y < -4.0:
 		teleport(Site.spawn_point())
 	visual.animate(self, delta)
+	tug = Vector3.ZERO
 	_was_down = input.climb_down
-	_was_use = input.use
+	_was_using = input.use
 	input.clear_presses()
 
 
 # --- Moving -------------------------------------------------------------------------------------
 
-func _walk(delta: float) -> void:
+## Speed and direction for this tick. Returns whether they stood on something.
+func _steer(delta: float) -> bool:
 	var burden := 1.0
-	if is_instance_valid(carried):
+	if is_instance_valid(held):
+		burden = 0.7
+	elif is_instance_valid(carried):
 		burden = clampf(1.0 - carried.mass / (drag_limit(carried) * 1.15), 0.32, 1.0)
 	var top := (RUN_SPEED if input.run else WALK_SPEED) * burden
 	var want := input.move * top
+	if engine != "":
+		want = input.move * WALK_SPEED * 0.62 + _engine_drag
+	want += tug
 	if is_instance_valid(helping):
 		var gap := helping.helper_spot(self) - global_position
 		gap.y = 0.0
 		want = (gap * 6.0).limit_length(RUN_SPEED * 1.2)
 	var flat := Vector3(velocity.x, 0, velocity.z)
 	var grounded := is_on_floor()
-	flat = flat.move_toward(want, (ACCELERATION if grounded else AIR_ACCELERATION) * delta)
+	var grip := ACCELERATION if grounded else AIR_ACCELERATION
+	if _stagger > 0.0:
+		_stagger -= delta
+		want = Vector3.ZERO
+		grip = 11.0
+	flat = flat.move_toward(want, grip * delta)
 	velocity.x = flat.x
 	velocity.z = flat.z
 	var towed := is_instance_valid(carried) and carried.mass > lift_limit(carried)
@@ -213,7 +385,7 @@ func _walk(delta: float) -> void:
 		# Whoever drags or lends a hand keeps looking at the object and walks around it.
 		var look := (carried if towed else helping).global_position - global_position
 		facing = Vector3(look.x, 0, look.z).normalized() if Vector2(look.x, look.z).length() > 0.1 else facing
-	elif input.move.length() > 0.1 and _swing_clock <= 0.0 and _charge < 0.0:
+	elif input.move.length() > 0.1 and engine == "" and _charge < 0.0:
 		var yaw := lerp_angle(atan2(facing.x, facing.z), atan2(input.move.x, input.move.z), 1.0 - exp(-lerpf(4.0, 14.0, burden * burden) * delta))
 		facing = Vector3(sin(yaw), 0.0, cos(yaw))
 	if grounded:
@@ -221,16 +393,25 @@ func _walk(delta: float) -> void:
 	else:
 		_coyote -= delta
 		velocity.y -= GRAVITY * delta
-	if is_instance_valid(lift) and lift.accepts(self):
+	return grounded
+
+
+func _walk(delta: float) -> void:
+	var grounded := _steer(delta)
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	if is_instance_valid(lift) and lift.accepts(self) and not visitor:
 		if input.jump:
 			lift.step(1)
 			input.jump = false
 		elif input.climb_down and not _was_down:
 			lift.step(-1)
-	elif input.climb_down and grounded and not is_carrying() and _try_lower():
+	elif input.climb_down and grounded and not is_carrying() and not visitor and _try_lower():
+		return
+	# Walking into a ladder is enough. Nobody has to know a key for it.
+	if (controlled or played) and grounded and engine == "" and input.move.length() > 0.5 and not is_carrying() and _walks_into_ladder():
 		return
 	if input.jump:
-		if _try_ladder() or (not is_carrying() and _try_hoist()):
+		if _try_line() or _try_ladder() or (not is_carrying() and _try_hoist()):
 			return
 		if _coyote > 0.0:
 			velocity.y = JUMP_SPEED
@@ -241,7 +422,9 @@ func _walk(delta: float) -> void:
 	if grounded and flat.length() > 0.2:
 		_step_up(flat, delta)
 	var before := velocity
+	var from := global_position
 	move_and_slide()
+	_keep_out(from)
 	_push_bodies(before, delta)
 	if is_on_floor() and not grounded:
 		_land(_fall_speed)
@@ -250,6 +433,47 @@ func _walk(delta: float) -> void:
 		if _stride > 0.95:
 			_stride = 0.0
 			footstep.emit(global_position)
+
+
+## Those who only watch walk along the edge of the danger zone, not into it. Whoever is in there may leave.
+func _keep_out(from: Vector3) -> void:
+	if not visitor or not _off_limits(global_position) or _off_limits(from):
+		return
+	var r := building.blueprint.footprint.grow(KEEP_OFF)
+	var p := global_position
+	var gaps := [p.x - r.position.x, r.end.x - p.x, p.z - r.position.y, r.end.y - p.z]
+	match gaps.find(gaps.min()):
+		0:
+			global_position.x = r.position.x
+		1:
+			global_position.x = r.end.x
+		2:
+			global_position.z = r.position.y
+		3:
+			global_position.z = r.end.y
+
+
+func _off_limits(p: Vector3) -> bool:
+	return building != null and building.blueprint.footprint.grow(KEEP_OFF).has_point(Vector2(p.x, p.z))
+
+
+## Walking worked out ahead of the host, for the player at this computer. The same steps as _walk(), without anything
+## that changes the world or that only the host can know. WorldMirror corrects the rest.
+func predict(delta: float) -> void:
+	if engine != "":
+		_engine_drag = _pull_of(engine, _engine_time, engine_heat())
+	var grounded := _steer(delta)
+	if input.jump and _coyote > 0.0 and not is_instance_valid(lift) and line_near().is_empty() \
+			and (visitor or not ladders.any(can_climb)):
+		velocity.y = JUMP_SPEED
+		_coyote = 0.0
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	if grounded and flat.length() > 0.2:
+		_step_up(flat, delta)
+	var from := global_position
+	move_and_slide()
+	_keep_out(from)
+	stands = is_on_floor()
 
 
 ## Climbs small ledges and rubble, so ordinary walking never snags.
@@ -271,6 +495,11 @@ func _step_up(flat: Vector3, delta: float) -> void:
 
 func _land(speed: float) -> void:
 	landed.emit(global_position, speed)
+	for s: Variant in _support:
+		if s is AirCushion and speed > 2.0:
+			(s as AirCushion).absorb(global_position, weight_kg() * speed * speed * 0.0005, Vector3.DOWN * speed)
+			velocity.y = minf(speed * float(Tuning.equipment("cushion")["bounce"]) + (3.5 if input.jump_held else 0.0), 13.0)
+			return
 	if speed > 3.0:
 		for s: Variant in _support:
 			if s is MemberBody and building != null:
@@ -284,11 +513,23 @@ func _push_bodies(before: Vector3, _delta: float) -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var other := c.get_collider()
+		if other is RubbleBody and (other as RubbleBody).slippery and input.run and is_on_floor() \
+				and Vector2(before.x, before.z).length() > SLIP_SPEED:
+			_skid(other, before)
+			return
 		if c.get_normal().y > 0.6:
 			_support[other] = c.get_position()
 			continue
-		if other is LooseBody and other != carried and absf(c.get_normal().y) < 0.5:
+		if other is Worker and Vector2(before.x, before.z).length() > BARGE_SPEED:
+			(other as Worker).barged(self, Vector3(before.x, 0, before.z))
+			return
+		if other is LooseBody and other != carried and not visitor and absf(c.get_normal().y) < 0.5:
 			var body := other as LooseBody
+			if body.freeze and Vector2(before.x, before.z).length() > BARGE_SPEED and body.name.begins_with("barricade"):
+				building.damage_loose(body, float(Tuning.file("protesters")["barge"]), c.get_position())
+				building.impact.emit(c.get_position(), 6.0, "wood")
+				shove(before * -0.45, 0.3)
+				return
 			var dir := -c.get_normal()
 			dir.y = 0.0
 			dir = dir.normalized()
@@ -301,6 +542,48 @@ func _push_bodies(before: Vector3, _delta: float) -> void:
 				body.sleeping = false
 				body.apply_impulse(dir * missing * body.mass * 0.5,
 						Vector3(c.get_position().x, body.global_position.y, c.get_position().z) - body.global_position)
+
+
+## Somebody has run into them. Colleagues pass through each other, so this is for protesters.
+func barged(_by: Worker, _going: Vector3) -> void:
+	pass
+
+
+## Pushed, and still on their feet, more or less.
+func shove(v: Vector3, seconds: float) -> void:
+	if state != State.NORMAL:
+		return
+	drop()
+	velocity = Vector3(v.x, maxf(velocity.y, v.y), v.z)
+	_stagger = seconds
+
+
+## Running over a can or a piece of fruit ends the way it always does.
+func _skid(on: RubbleBody, going: Vector3) -> void:
+	slipped.emit(on.global_position)
+	building.throw_debris(on, -going * 0.9 + Vector3.UP * 2.0)
+	knock(going * 0.55 + Vector3.UP * 5.0, 1.1)
+
+
+## Standing in gasoline is fine. Walking in it is not.
+func slide_out() -> bool:
+	var going := Vector3(velocity.x, 0, velocity.z)
+	if not steady() or not is_on_floor() or going.length() < 2.0:
+		return false
+	slipped.emit(global_position)
+	knock(going * 1.35 + Vector3.UP * 3.6, 1.2)
+	return true
+
+
+## On their feet, and not just back on them.
+func steady() -> bool:
+	return state == State.NORMAL and _footing <= 0.0
+
+
+## Whoever lies about gets back on their feet at once.
+func revive() -> void:
+	if state == State.TUMBLING:
+		_tumble_left = -10.0
 
 
 # --- Climbing -----------------------------------------------------------------------------------
@@ -318,7 +601,21 @@ func _try_ladder() -> bool:
 	return false
 
 
+func _walks_into_ladder() -> bool:
+	for l: Dictionary in ladders:
+		if l.has("sections") or not can_climb(l):
+			continue
+		var foot: Vector3 = l["foot"]
+		var to := Vector3(foot.x - global_position.x, 0, foot.z - global_position.z)
+		var onto := input.move.normalized().dot(-(l["out"] as Vector3))
+		if onto > 0.6 and to.length() < 0.8:
+			return _try_ladder()
+	return false
+
+
 func can_climb(l: Dictionary) -> bool:
+	if visitor or l.get("team", team) != team:
+		return false
 	var foot: Vector3 = l["foot"]
 	var gap := Vector2(global_position.x - foot.x, global_position.z - foot.z).length()
 	return gap < 1.1 and global_position.y < float(l["top"]) - 0.2 and global_position.y > foot.y - 0.5 \
@@ -327,6 +624,8 @@ func can_climb(l: Dictionary) -> bool:
 
 ## Drainpipes come in sections that can be knocked off the wall.
 func _holds(l: Dictionary, y: float) -> bool:
+	if l.get("gone", false):
+		return false
 	if not l.has("sections"):
 		return true
 	var ids: PackedInt32Array = l["sections"]
@@ -348,14 +647,19 @@ func _climb(delta: float) -> void:
 	global_position.z = lerpf(global_position.z, foot.z, 1.0 - exp(-12.0 * delta))
 	_support = {}
 	var aside := input.move - out * input.move.dot(out)
-	# Any direction climbs up, except along the wall from a pipe, or while pressing down.
+	# W climbs, S climbs down. Without keys, any direction climbs up, except along the wall from a pipe, or while pressing down.
 	var climb := 0.0
-	if input.climb_down:
+	if input.climb_down or input.drive.y < -0.1:
 		climb = -1.0
-	elif input.move.length() > 0.2 and not (pipe and aside.length() > 0.8):
+	elif input.drive.y > 0.1:
+		climb = 1.0
+	elif input.drive == Vector2.ZERO and input.move.length() > 0.2 and not (pipe and aside.length() > 0.8):
 		climb = 1.0
 	global_position.y += climb * (3.4 if pipe else 4.4) * (1.35 if climb < 0.0 else 1.0) * delta
 	velocity = Vector3(0, climb, 0)
+	if _ladder.has("team"):
+		_climb_own(foot, out)
+		return
 	if input.jump:
 		var step := float(_ladder["step"])
 		state = State.NORMAL
@@ -377,6 +681,79 @@ func _climb(delta: float) -> void:
 	elif global_position.y <= foot.y:
 		global_position.y = foot.y + 0.02
 		state = State.NORMAL
+
+
+## A ladder one of the crew has put up leans wherever it leans, so there may be a wall where one wants to get off.
+func _climb_own(foot: Vector3, out: Vector3) -> void:
+	var top := float(_ladder["top"])
+	var step := float(_ladder["step"])
+	var level := roundf((global_position.y - 0.2) / step) * step
+	if global_position.y >= top - 0.05 or input.jump and level > foot.y + 1.0 and absf(global_position.y - level) < 1.6:
+		var at := top if global_position.y >= top - 0.05 else level
+		var way := routes.way_in(_ladder, at)
+		if way.has("to"):
+			for id: int in way["glass"]:
+				building.damage_member(id, 1000.0, building.graph.members[id].rest.origin, -out * 3.0)
+			_no_ladder = 0.5
+			_begin_hoist(way["to"], 1.0 if way["over"] else 0.0)
+			return
+		global_position.y = minf(global_position.y, top)
+	if input.jump:
+		state = State.NORMAL
+		_no_ladder = 0.5
+		velocity = out * 2.5
+	elif global_position.y <= foot.y:
+		global_position.y = foot.y + 0.02
+		state = State.NORMAL
+
+
+## The harness line of their own company they stand at an end of, or {}.
+func line_near() -> Dictionary:
+	if routes != null and not visitor:
+		for l: Dictionary in routes.lines:
+			if l["team"] == team and (global_position.distance_to(l["a"]) < 1.5 or global_position.distance_to(l["b"]) < 1.5):
+				return l
+	return {}
+
+
+## Clips in and is hauled to the other end.
+func _try_line() -> bool:
+	var l := line_near()
+	if l.is_empty() or _no_ladder > 0.0:
+		return false
+	drop()
+	_line = l
+	_ride = 0.0 if global_position.distance_to(l["a"]) < global_position.distance_to(l["b"]) else 1.0
+	_ride_way = 1.0 if _ride == 0.0 else -1.0
+	state = State.RIDING
+	velocity = Vector3.ZERO
+	return true
+
+
+func _ride_line(delta: float) -> void:
+	var path: PackedVector3Array = _line["path"]
+	var long := TeamRoutes.path_length(path)
+	var here := TeamRoutes.along(path, clampf(_ride, 0.0, 1.0) * long)
+	var way := TeamRoutes.along(path, clampf(_ride + _ride_way * 0.03, 0.0, 1.0) * long) - here
+	facing = way.slide(Vector3.UP).normalized() if way.slide(Vector3.UP).length() > 0.2 else facing
+	_ride += _ride_way * float(Tuning.equipment("harness")["speed"]) / long * delta * lerpf(0.35, 1.0, smoothstep(0.0, 0.2, minf(_ride, 1.0 - _ride) * 2.0))
+	_support = {}
+	var done := _ride <= 0.0 or _ride >= 1.0
+	var to := TeamRoutes.along(path, clampf(_ride, 0.0, 1.0) * long) + Vector3(0, 0.2 * sin(clampf(_ride, 0.0, 1.0) * PI), 0)
+	velocity = (to - global_position) / maxf(delta, 0.0001)
+	# Whatever has come down across the line since stops the ride.
+	var q := PhysicsRayQueryParameters3D.create(chest(), chest() + way.normalized() * 0.7, Layers.MEMBER)
+	var blocked := not done and minf(_ride, 1.0 - _ride) > 0.08 and not get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	if _line.get("gone", false) or blocked or input.jump and minf(_ride, 1.0 - _ride) > 0.05:
+		state = State.NORMAL
+		_no_ladder = 0.6
+		velocity = velocity.limit_length(7.0) if not blocked else -way.normalized() * 2.0
+		return
+	global_position = to
+	if done:
+		state = State.NORMAL
+		_no_ladder = 0.25
+		velocity = Vector3.ZERO
 
 
 ## Climbing down over an edge: turn round and hang from it.
@@ -470,6 +847,8 @@ func _try_hoist() -> bool:
 	if top.y - global_position.y < 0.6:
 		return false
 	var target := top + dir * 0.05 + Vector3(0, 0.03, 0)
+	if visitor and _off_limits(target):
+		return false
 	if not _room_at(target):
 		# No room to stand, but enough of an edge to hang from.
 		if top.y - global_position.y > 1.3 and not is_on_floor() and _no_ladder <= 0.0:
@@ -512,31 +891,138 @@ func hoist_progress() -> float:
 
 # --- Tools --------------------------------------------------------------------------------------
 
-func _swing(delta: float) -> void:
+func _use(delta: float) -> void:
 	if state == State.TUMBLING or state == State.RISING:
-		_swing_clock = 0.0
 		return
-	if _swing_clock > 0.0:
-		_swing_clock -= delta
-		var d := Tuning.equipment("hammer")
-		if not _swing_hit_done and _swing_clock <= float(d["swing_time"]) - float(d["hit_time"]):
-			_swing_hit_done = true
-			_strike(d)
+	if engine != "":
+		_run_engine(delta)
 		return
-	if not input.use or _cooldown > 0.0 or state != State.NORMAL or is_carrying():
+	if not input.use or _cooldown > 0.0 or state != State.NORMAL or is_carrying() or not has_tool(input.tool_id):
 		return
 	_face_aim()
-	if input.tool_id == "hammer":
-		_swing_clock = Tuning.equipment("hammer")["swing_time"]
-		_swing_hit_done = false
-		swung.emit(global_position)
-	elif use_tool.is_valid() and use_tool.call(self, input.tool_id):
-		_cooldown = 0.45
-		tool_used.emit(input.tool_id)
+	if not use_tool.is_valid() or not use_tool.call(self, input.tool_id):
+		return
+	_cooldown = 0.45
+	if Tuning.equipment(input.tool_id).has("engine"):
+		engine = input.tool_id
+		engine_dir = (_aim_dir() + facing).normalized()
+		_biting = null
+		_engine_time = 0.0
+		_engine_tick = 0.1
+		_engine_clicks = 0.0
+		engine_started.emit(engine)
+	tool_used.emit(input.tool_id)
 
 
-func swing_progress() -> float:
-	return 1.0 - _swing_clock / float(Tuning.equipment("hammer")["swing_time"]) if _swing_clock > 0.0 else 0.0
+## Motors do not stop when you let go of them. They have to be switched off, which takes several quick
+## clicks, and meanwhile they go where they like and take whoever is holding on along.
+func _run_engine(delta: float) -> void:
+	var d: Dictionary = Tuning.equipment(engine)["engine"]
+	if state != State.NORMAL or is_carrying():
+		stop_engine()
+		return
+	_engine_time += delta
+	_engine_clicks = maxf(0.0, _engine_clicks - delta * 0.9)
+	if input.use and not _was_using and _engine_time > 0.35:
+		_engine_clicks += 1.0
+		engine_coughed.emit(global_position)
+		if _engine_clicks > float(d["clicks"]) - 0.75:
+			stop_engine()
+			_cooldown = 0.5
+			return
+	var heat := engine_heat()
+	var t := _engine_time
+	var stray := (sin(t * 2.3 + index) * 0.6 + sin(t * 4.1 + 1.3) * 0.4) * float(d["wander"]) * lerpf(0.35, 1.0, heat)
+	var want := _aim_dir().rotated(Vector3.UP, stray)
+	engine_dir = engine_dir.slerp(want, 1.0 - exp(-float(d["obeys"]) * delta)).normalized()
+	facing = Vector3(engine_dir.x, 0, engine_dir.z).normalized() if Vector2(engine_dir.x, engine_dir.z).length() > 0.05 else facing
+	_engine_drag = _pull_of(engine, t, heat)
+	_engine_tick -= delta
+	if _engine_tick <= 0.0:
+		_engine_tick += 0.1
+		if not use_tool.call(self, engine):
+			stop_engine()
+			return
+		tool_used.emit(engine)
+	if heat >= 1.0 and engine != "":
+		knock(-facing * 5.0 + Vector3.UP * 4.5, 1.5)
+
+
+## Where a running motor drags whoever holds on to it.
+func _pull_of(id: String, t: float, heat: float) -> Vector3:
+	var pull: Array = Tuning.equipment(id)["engine"]["pull"]
+	return (facing * float(pull[0]) + Vector3(sin(t * 5.3), 0, cos(t * 3.9)) * float(pull[1])) * lerpf(0.6, 1.25, heat)
+
+
+func stop_engine() -> void:
+	if engine != "":
+		engine = ""
+		_engine_drag = Vector3.ZERO
+		engine_stopped.emit(global_position)
+
+
+## 0 when just started .. 1 when it tears itself loose.
+func engine_heat() -> float:
+	if engine == "":
+		return 0.0
+	return clampf(_engine_time / float(Tuning.equipment(engine)["engine"]["limit"]), 0.0, 1.0)
+
+
+## Clicks still needed to switch the motor off.
+func engine_clicks_left() -> int:
+	return ceili(float(Tuning.equipment(engine)["engine"]["clicks"]) - 0.75 - _engine_clicks) if engine != "" else 0
+
+
+## What is in this worker's hands.
+func held_tool() -> String:
+	if engine != "":
+		return engine
+	if remote and not controlled:
+		return shown_tool
+	return input.tool_id if (controlled or played) and has_tool(input.tool_id) else ""
+
+
+func _aim_dir() -> Vector3:
+	var to := input.aim_point - chest() if input.aim_valid else facing
+	return to.normalized() if to.length() > 0.3 else facing
+
+
+## At the controls of a machine, burning engine time. The machine reads the levers itself.
+func _operate(_delta: float) -> void:
+	operating_for += _delta
+	velocity = Vector3.ZERO
+	_support = {}
+	global_position = machine.seat()
+	facing = machine.heading()
+	if input.trigger != "" and has_tool(input.trigger) and use_tool.call(self, input.trigger):
+		tool_used.emit(input.trigger)
+	if (input.interact or input.grab) and operating_for > 0.3:
+		stop_operating()
+	elif _cooldown <= 0.0:
+		_cooldown = 0.1
+		if use_tool.call(self, machine.tool_id):
+			tool_used.emit(machine.tool_id)
+		else:
+			stop_operating()
+
+
+func start_operating(what: Node3D) -> void:
+	drop()
+	stop_engine()
+	machine = what
+	state = State.OPERATING
+	operating_for = 0.0
+	_cooldown = 0.0
+
+
+func stop_operating() -> void:
+	if state == State.OPERATING:
+		state = State.NORMAL
+		machine.leave(self)
+		global_position = _free_spot(machine.step_off())
+		_cooldown = 0.4
+	input.interact = false
+	input.grab = false
 
 
 func chest() -> Vector3:
@@ -554,47 +1040,68 @@ func in_reach(point: Vector3, tool_id: String) -> bool:
 	return chest().distance_to(point) <= float(Tuning.equipment(tool_id)["reach"])
 
 
-## The body the hammer would hit: what is pointed at if in reach, else whatever is in front.
-func hammer_target() -> Dictionary:
-	if input.aim_valid and is_instance_valid(input.aim_body) \
-			and (input.aim_body is MemberBody or input.aim_body is LooseBody) \
-			and in_reach(input.aim_point, "hammer"):
-		return {"collider": input.aim_body, "position": input.aim_point, "normal": input.aim_normal}
+## Whatever is in front of a tool pointed along `dir`, with a few tries at other heights.
+func tool_target(dir: Vector3, reach: float) -> Dictionary:
 	var space := get_world_3d().direct_space_state
-	for height in [0.85, 0.35, 1.3]:
+	var debris := {}
+	for height in [0.8, 0.35, 1.25]:
 		var from := global_position + Vector3(0, height, 0)
-		var q := PhysicsRayQueryParameters3D.create(from, from + facing * 1.5, Layers.MEMBER | Layers.LOOSE)
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach, Layers.MEMBER | Layers.LOOSE | Layers.GROUND)
+		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
+		if hit.is_empty():
+			continue
+		if hit["collider"] is MemberBody:
+			_biting = hit["collider"]
 			return hit
-	return {}
-
-
-func _strike(d: Dictionary) -> void:
-	var hit := hammer_target()
-	if hit.is_empty() or building == null:
-		return
-	var at: Vector3 = hit["position"]
-	var body: Node3D = hit["collider"]
-	hammer_hit.emit(body, at)
-	if body is MemberBody:
-		building.damage_member((body as MemberBody).member.id, d["damage"], at, facing * float(d["push"]))
-	elif body is LooseBody:
-		var loose := body as LooseBody
-		building.damage_loose(loose, d["damage"], at,
-				(facing + Vector3.UP * 0.25) * float(d["push"]) * minf(loose.mass, 130.0))
+		if hit["collider"] is LooseBody and not hit["collider"] is RubbleBody:
+			return hit
+		# Its own rubble and the ground must not keep a tool from the wall behind them.
+		if debris.is_empty():
+			debris = hit
+	# Nothing dead ahead, so there is a hole already. First what is left of the component pointed at, then of
+	# the one it was in, if the tool is anywhere near the right direction.
+	var aimed: MemberBody = input.aim_body as MemberBody if input.aim_valid and is_instance_valid(input.aim_body) else null
+	for body: MemberBody in [aimed, _biting if is_instance_valid(_biting) else null]:
+		if body == null or not body.member.is_intact() or body.member.gone == 0:
+			continue
+		var m := body.member
+		var rest := m.rest * Fracture.nearest_left(m, m.rest.affine_inverse() * chest())
+		var to := rest - chest()
+		var ahead := Vector3(to.x, 0, to.z).normalized().dot(Vector3(dir.x, 0, dir.z).normalized())
+		if to.length() < reach + 1.3 and ahead > (0.6 if body == aimed else 0.0):
+			return {"collider": body, "position": rest}
+	# Then whatever else stands around it.
+	var around := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.95
+	around.shape = ball
+	around.transform = Transform3D(Basis(), chest() + dir * minf(1.3, reach * 0.55))
+	around.collision_mask = Layers.MEMBER
+	var best := {}
+	var near := 9.0
+	for h in space.intersect_shape(around, 12):
+		var m := (h["collider"] as MemberBody).member if h["collider"] is MemberBody else null
+		if m == null or m.kind == "slab" and dir.y > -0.5:
+			continue
+		var at := Fracture.nearest_left(m, m.rest.affine_inverse() * around.transform.origin)
+		var gap := at.distance_to(m.rest.affine_inverse() * around.transform.origin)
+		if gap < near:
+			near = gap
+			best = {"collider": h["collider"], "position": m.rest * at}
+	return best if not best.is_empty() else debris
 
 
 # --- Carrying -----------------------------------------------------------------------------------
 
 ## The movable object nearest to hand, preferring what is pointed at and what is in front.
 func grab_candidate() -> LooseBody:
-	if building == null:
+	if building == null or visitor:
 		return null
 	var best: LooseBody
 	var best_score := 1e9
 	for b in building.loose:
-		if b is ClusterBody or b.freeze or b.global_position.distance_squared_to(global_position) > 25.0:
+		if b is ClusterBody or b.is_fixed() or b.global_position.distance_squared_to(global_position) > 25.0:
 			continue
 		if b.mass > DRAG_LIMIT_KG * (1.0 + HELP_FACTOR):
 			continue
@@ -656,6 +1163,7 @@ func drop() -> void:
 		helping.helpers.erase(self)
 	carried = null
 	helping = null
+	let_go()
 
 
 ## Velocity a throw would give the carried object right now.
@@ -681,6 +1189,9 @@ func _throw(charge: float) -> void:
 func _carry(delta: float) -> void:
 	if state == State.TUMBLING:
 		return
+	if held != null:
+		_hold_colleague(delta)
+		return
 	if helping != null and (not is_instance_valid(helping) or helping.building == null or not is_instance_valid(helping.carrier)
 			or helping.global_position.distance_to(global_position) > 5.0 or input.grab):
 		drop()
@@ -692,6 +1203,10 @@ func _carry(delta: float) -> void:
 			var target := grab_candidate()
 			if target != null and (is_instance_valid(target.carrier) or target.mass <= DRAG_LIMIT_KG * (1.0 + HELP_FACTOR)):
 				grab(target)
+			elif target == null:
+				var colleague := colleague_near()
+				if colleague != null:
+					_seize(colleague)
 		return
 	if input.grab:
 		drop()
@@ -733,30 +1248,121 @@ func _upright_spin(b: RigidBody3D) -> Vector3:
 	return b.global_basis.y.cross(Vector3.UP) * 9.0
 
 
+# --- Colleagues ---------------------------------------------------------------------------------
+
+## Somebody within reach who can be picked up. Those on duty and those who only watch leave each other alone.
+func colleague_near() -> Worker:
+	if building == null:
+		return null
+	var best: Worker
+	var near := 1.45
+	for o: Worker in building.workers:
+		if o == self or o.visitor != visitor or is_instance_valid(o.held_by) or o._footing > 0.0 \
+				or not o.state in [State.NORMAL, State.TUMBLING]:
+			continue
+		var to := o.body_position() - global_position
+		var flat := Vector3(to.x, 0, to.z)
+		if absf(to.y) > 1.1 or flat.length() > near or (flat.length() > 0.5 and flat.normalized().dot(facing) < 0.3):
+			continue
+		near = flat.length()
+		best = o
+	return best
+
+
+func _seize(o: Worker) -> void:
+	drop()
+	o.knock(Vector3.UP * 1.2, 0.8)
+	held = o
+	o.held_by = self
+	o._wriggles = 0
+	seized.emit(o.body_position())
+
+
+func let_go() -> void:
+	if is_instance_valid(held):
+		held.held_by = null
+	held = null
+
+
+## They dangle from this worker's hands until put down, thrown, or fed up with it.
+func _hold_colleague(delta: float) -> void:
+	var doll := held.ragdoll() if is_instance_valid(held) else null
+	if doll == null or held.held_by != self or input.grab:
+		_charge = -1.0
+		let_go()
+		return
+	if input.throw:
+		_fling(0.3)
+		return
+	if input.use:
+		_charge = minf(1.0, maxf(_charge, 0.0) + delta / 0.85)
+		_face_aim()
+	elif _charge >= 0.0:
+		_fling(_charge)
+		return
+	held._tumble_left = maxf(held._tumble_left, 0.35)
+	var gap := global_position + facing * 0.62 + Vector3(0, 1.15, 0) - doll.center()
+	if gap.length() > 2.6:
+		let_go()
+		return
+	var pull := (gap * 13.0).limit_length(10.0) + velocity
+	doll.torso.linear_velocity = pull
+	var seat: RigidBody3D = doll.parts["hips"]
+	seat.linear_velocity = seat.linear_velocity.lerp(pull, 0.35)
+
+
+func _fling(charge: float) -> void:
+	_face_aim()
+	var doll := held.ragdoll()
+	var v := velocity * 0.6 + (facing * 9.5 + Vector3.UP * 5.0) * lerpf(0.5, 1.35, charge) * clampf(85.0 / held.look.kg(), 0.6, 1.3)
+	for id: String in doll.parts:
+		(doll.parts[id] as RigidBody3D).linear_velocity = v
+	held._tumble_left = 1.4
+	_charge = -1.0
+	_cooldown = 0.35
+	let_go()
+	threw.emit(global_position, charge)
+
+
 # --- Being flattened ----------------------------------------------------------------------------
 
-func knock(impulse_velocity: Vector3, seconds: float) -> void:
+## ree is how long nothing gets in the way of it, for those who have to fit through something.
+func knock(impulse_velocity: Vector3, seconds: float, free := 0.0) -> void:
 	if state == State.TUMBLING:
 		_tumbler.shove(impulse_velocity * 0.5)
 		return
+	if state == State.OPERATING:
+		machine.leave(self)
 	drop()
+	if engine != "":
+		if Tuning.equipment(engine)["engine"].get("runs_off", false):
+			lost_tool.emit(engine, chest() + facing * 0.7, facing)
+		stop_engine()
 	state = State.TUMBLING
 	_support = {}
 	lift = null
+	_stagger = 0.0
 	_tumble_total = seconds
 	_tumble_left = seconds
 	_shape.set_deferred("disabled", true)
 	_tumbler = Ragdoll.new()
-	_tumbler.setup(BUILD_KG[index % BUILD_KG.size()])
+	_tumbler.setup(look.kg(), visual.dims)
 	get_parent().add_child(_tumbler)
-	_tumbler.launch(Transform3D(Basis(Vector3.UP, atan2(facing.x, facing.z)), global_position),
-			velocity * 0.5 + impulse_velocity)
+	_tumbler.launch(visual.pose(), velocity * 0.5 + impulse_velocity)
+	if free > 0.0:
+		_tumbler.fit_through(free)
 	knocked_down.emit(global_position)
 
 
 func _tumble(delta: float) -> void:
 	_tumble_left -= delta
-	var at := _tumbler.torso.global_position
+	if is_instance_valid(held_by) and input.jump:
+		_wriggles += 1
+		_tumbler.shove(Vector3(randf_range(-1.5, 1.5), 2.0, randf_range(-1.5, 1.5)))
+		if _wriggles >= WRIGGLES:
+			held_by.let_go()
+			_tumble_left = 0.0
+	var at := _tumbler.center()
 	global_position = at - Vector3(0, 0.5, 0)
 	velocity = Vector3.ZERO
 	if at.y < -6.0:
@@ -775,7 +1381,26 @@ func _tumble(delta: float) -> void:
 	got_up.emit(spot)
 
 
+## A ragdoll that goes where another computer says, or none.
+func show_doll(on: bool, with_hat: bool) -> Ragdoll:
+	if not on:
+		if is_instance_valid(_tumbler):
+			_tumbler.queue_free()
+		_tumbler = null
+		return null
+	if not is_instance_valid(_tumbler):
+		_tumbler = Ragdoll.new()
+		_tumbler.setup(look.kg(), visual.dims)
+		get_parent().add_child(_tumbler)
+		_tumbler.stand_in(visual.pose())
+	if with_hat and _tumbler.hat == null:
+		_tumbler.add_hat(visual.pose()["hat"])
+	return _tumbler
+
+
 func _stop_tumbling() -> void:
+	if is_instance_valid(held_by):
+		held_by.let_go()
 	if not is_instance_valid(_tumbler):
 		return
 	_tumbler.queue_free()

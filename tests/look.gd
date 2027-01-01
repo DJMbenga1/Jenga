@@ -40,11 +40,7 @@ func _run() -> void:
 			var body := b.body_of(m.id)
 			body.mesh.visible = m.level <= level
 			if m.level == level and m.kind in ["wall", "bearing", "partition", "column", "window"]:
-				if m.rest.origin.dot(cam.toward_camera()) > 0.5:
-					body.mesh.visible = m.kind != "window"
-					body.mesh.set_instance_shader_parameter("cut_y", level * 6.0 + 0.95)
-				else:
-					body.mesh.set_instance_shader_parameter("cut_y", 1000.0)
+				body.mesh.visible = m.rest.origin.dot(cam.toward_camera()) <= 0.5
 		for p in b.loose:
 			p.visible = p.position.y < level * 6.0 + 5.4
 		cam.cinematic_focus = Vector3(0, level * 6.0 + 1.0, 0)

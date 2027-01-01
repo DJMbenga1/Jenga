@@ -1,0 +1,21 @@
+{
+  "_": "What runs through the pipes. reach: metres a jet carries. push: how hard it shoves people, in m/s. seep: what comes out of a pipe that is only damaged, and from how much damage on.",
+  "most": 5,
+  "seep": 0.35,
+  "seep_from": 0.4,
+  "water": {
+    "_": "puddle: metres it spreads to, spread: how fast. slip: chance per second that somebody who runs through it goes down.",
+    "seconds": 45, "reach": 5.5, "push": 6.5,
+    "puddle": 3.4, "spread": 0.22, "dry": 0.09, "slip": 2.2, "most_puddles": 14
+  },
+  "gas": {
+    "_": "fill: share of a room one open pipe fills per second. leave: share that finds its way out per second, plus that times leave_open where walls and windows are missing. drift: into the rooms next door. least: below this it burns off without a bang. flame: metres. stubborn: seconds a flame takes no notice of water. burn: hit points per second.",
+    "seconds": 30, "fill": 0.075, "leave": 0.015, "leave_open": 0.3, "drift": 0.035, "least": 0.15,
+    "burn_seconds": 14, "stubborn": 3.5, "flame": 3.6, "kick": 6.5,
+    "burn": {"wood": 16, "plaster": 13, "fabric": 40, "glass": 10, "other": 2}
+  },
+  "bang": {
+    "_": "What a room full of gas does, from barely enough to completely full.",
+    "radius": [3.0, 7.8], "damage": [130, 640], "push": [9, 21]
+  }
+}

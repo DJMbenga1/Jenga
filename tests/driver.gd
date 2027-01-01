@@ -129,23 +129,41 @@ func nearest(kinds: Array, reach := 2.3) -> String:
 	return key
 
 
-## Aims at a member and swings until it breaks. Returns the number of blows, or -1.
-func hammer(key: String, limit := 14.0) -> int:
+## Hands the worker the crate a tool comes from, or the tool itself if anybody may carry it.
+func equip(tool_id: String) -> void:
+	if tool_id != "" and not worker().has_tool(tool_id):
+		if not Tuning.may_carry(worker().role, tool_id):
+			worker().set_role(Tuning.role_for(tool_id))
+		worker().pocket(tool_id)
+	worker().input.tool_id = tool_id
+
+
+## Runs a motor tool at a member until it breaks. Returns the seconds it took, or -1.
+func drill(key: String, limit := 14.0, tool_id := "drill") -> float:
 	var b := main.world.building
 	var m := b.graph.find(key)
 	var w := worker()
-	var start := m.hp
-	w.input.tool_id = "hammer"
+	equip(tool_id)
 	for i in int(limit * 60.0):
 		if not m.is_intact():
 			w.input.use = false
-			return roundi(start / 42.0)
+			w.input.move = Vector3.ZERO
+			w.stop_engine()
+			return i / 60.0
 		aim(b.body_of(m.id), w.chest())
-		w.input.use = true
+		# Lets the motor cool down in time, as a careful player would.
+		if w.engine_heat() > 0.85:
+			w.stop_engine()
+		w.input.use = w.engine == ""
+		# Leans against the pull of the motor.
+		var to := w.input.aim_point - w.chest()
+		to.y = 0.0
+		w.input.move = to.normalized() * clampf((to.length() - 1.3) * 2.0, -1.0, 1.0)
 		await tree.physics_frame
 	w.input.use = false
-	return -1
-
+	w.input.move = Vector3.ZERO
+	w.stop_engine()
+	return -1.0
 
 ## Points the worker's aim at the nearest spot of `body` seen from `from`.
 func aim(body: Node3D, from: Vector3) -> void:
@@ -156,6 +174,8 @@ func aim(body: Node3D, from: Vector3) -> void:
 		size = (body as PropBody).size
 	var xf := body.global_transform
 	var local := (xf.affine_inverse() * from).clamp(-size * 0.5, size * 0.5)
+	if body is MemberBody:
+		local = Fracture.nearest_left((body as MemberBody).member, xf.affine_inverse() * from)
 	var i := worker().input
 	i.aim_body = body
 	i.aim_point = xf * local
@@ -163,13 +183,21 @@ func aim(body: Node3D, from: Vector3) -> void:
 	i.aim_valid = true
 
 
+## Quick presses of the button.
+func click(times: int) -> void:
+	for i in times:
+		worker().input.use = true
+		await frames(3)
+		worker().input.use = false
+		await frames(4)
+
+
 func use(tool_id: String) -> void:
 	var w := worker()
-	w.input.tool_id = tool_id
+	equip(tool_id)
 	w.input.use = true
 	await frames(2)
 	w.input.use = false
-	w.input.tool_id = "hammer"
 	await frames(32)
 
 

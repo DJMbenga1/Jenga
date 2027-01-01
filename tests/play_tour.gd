@@ -33,14 +33,15 @@ func _run() -> void:
 
 	await d.walk_to(Vector3(2.4, 0, 0.0))
 	var wall := d.nearest(["partition", "bearing"])
-	print("hammering '%s'" % wall)
+	print("drilling '%s'" % wall)
 	if wall != "":
-		print("blows: %d, progress %d" % [await d.hammer(wall), game.ledger.progress()])
-	await d.shot("tool_hammer")
+		print("drilled for %.1f s, progress %d" % [await d.drill(wall), game.ledger.progress()])
+	await d.shot("tool_drill")
 	d.worker().facing = Vector3.LEFT
 	d.worker().input.aim_valid = false
 	await d.use("ball")
 	await d.shot("tool_ball")
+	await d.seconds(6.0)  # The recoil floors them.
 	await d.use("bomb")
 	print("bombs placed: %d, equipment %s" % [world.live_bombs(), game.equipment])
 	await d.shot("tool_bomb")

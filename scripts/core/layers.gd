@@ -14,5 +14,8 @@ const LIFT := 64
 ## Corporate Assistance. Rubble ignores it, or crumbs in the hole it makes would hold up the weight.
 const WEIGHT := 128
 
+## People who stand in the way on purpose. Crews walk through each other, but not through these.
+const PICKET := 256
+
 const SOLID := GROUND | MEMBER | LOOSE | LIFT | WEIGHT
 const ALL_BODIES := GROUND | MEMBER | LOOSE | RUBBLE | WORKER | LIFT | WEIGHT

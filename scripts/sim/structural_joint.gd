@@ -27,7 +27,15 @@ var fracture_energy: float = 10.0
 
 var broken: bool = false
 var damage: float = 0.0
+## Counts up with every connection that gives way, so the last hold of a falling piece is known.
+var snapped_at: int = 0
+## Load over capacity. 1.0 is the limit. The steady part follows from equilibrium; the surge is the
+## shock of a load that arrived all at once, and dies away.
 var utilisation: float = 0.0
+var steady: float = 0.0
+var surge: float = 0.0
+## Force the joint exerts on its member a. Member b feels the opposite.
+var force := Vector3.ZERO
 ## Signed axial force from the last solve: negative is compression.
 var axial: float = 0.0
 var shear: float = 0.0
@@ -60,6 +68,12 @@ func scale_by(force: float, length: float) -> void:
 	cap_shear *= force
 	cap_moment *= force * length
 	fracture_energy *= force * length
+
+
+## Takes over the strength of another joint, at its original condition.
+func copy_from(o: StructuralJoint) -> void:
+	for key in ["kn", "ks", "kr", "cap_compression", "cap_tension", "cap_shear", "cap_moment", "fracture_energy"]:
+		set(key, o.get(key))
 
 
 ## Steel straps: heals the joint and raises its limits.

@@ -1,18 +1,20 @@
 class_name StickyBomb
 extends Node3D
-## An adhesive charge. Rides whatever it is stuck to; if that vanishes it drops and sticks again.
+## An adhesive charge on a short fuse. Rides whatever it is stuck to; if that vanishes it drops and sticks again.
 
 signal beeped(at: Vector3)
 
 static var _mesh: ArrayMesh
 static var _lamp_on: StandardMaterial3D
 
-var armed: bool = false
+## Seconds until it goes off. A shock nearby cuts it short.
+var fuse: float = Tuning.equipment("bomb")["fuse"]
 var _host: Node3D
 var _local := Transform3D.IDENTITY
 var _fall: float = 0.0
 var _clock: float = 0.0
 var _lamp: MeshInstance3D
+var _digits: Label3D
 
 
 static func build_mesh() -> ArrayMesh:
@@ -49,16 +51,28 @@ func _ready() -> void:
 	_lamp = MeshInstance3D.new()
 	_lamp.mesh = MeshKit.new().ball(Vector3.ONE * 0.04, Vector3(0, 0.17, 0), Color.RED, 10).commit(_lamp_on)
 	add_child(_lamp)
+	_digits = Label3D.new()
+	_digits.font = UiTheme.display_font()
+	_digits.font_size = 96
+	_digits.pixel_size = 0.0075
+	_digits.outline_size = 34
+	_digits.outline_modulate = Color("241d24")
+	_digits.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_digits.no_depth_test = true
+	_digits.top_level = true
+	add_child(_digits)
 
 
 func _physics_process(delta: float) -> void:
-	_clock += delta
-	var period := 0.16 if armed else 1.0
-	_lamp.visible = fmod(_clock, period) < period * 0.45
-	if _clock > period * 6.0 or (armed and fmod(_clock, period) < delta):
-		if not armed:
-			_clock = 0.0
+	# Beeps faster and faster.
+	var period := lerpf(0.12, 0.8, clampf(fuse / 5.0, 0.0, 1.0))
+	_clock += delta / period
+	_lamp.visible = fmod(_clock, 1.0) < 0.45
+	if int(_clock) != int(_clock - delta / period):
 		beeped.emit(global_position)
+	_digits.text = str(maxi(1, ceili(fuse)))
+	_digits.modulate = Color("ffcf3a").lerp(Color("ff4a2e"), clampf(1.4 - fuse * 0.4, 0.0, 1.0))
+	_digits.global_position = global_position + Vector3(0, 0.75, 0)
 	if is_instance_valid(_host) and not _host.is_queued_for_deletion():
 		global_transform = _host.global_transform * _local
 		_fall = 0.0

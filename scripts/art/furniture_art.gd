@@ -26,6 +26,41 @@ static func mesh_for(id: String, s: Vector3, scale := 1.0) -> ArrayMesh:
 	return _cache[id]
 
 
+## Small things that come out of broken furniture, drawn at full size.
+static func content_mesh(id: String, s: Vector3, tint: Color) -> ArrayMesh:
+	var key := "%s|%s" % [id, tint.to_html()]
+	if not _cache.has(key):
+		var k := MeshKit.new()
+		match id:
+			"can":
+				var side := Basis(Vector3.BACK, PI * 0.5)
+				k.cylinder(s.y * 0.5, s.x * 0.86, Vector3.ZERO, tint, MeshKit.Pattern.PLAIN, 12, side)
+				k.cylinder(s.y * 0.43, s.x, Vector3.ZERO, STEEL, MeshKit.Pattern.PLAIN, 12, side)
+			"fruit":
+				k.ball(Vector3.ONE * s.x * 0.5, Vector3.ZERO, tint, 12)
+				k.cylinder(0.018, 0.1, Vector3(0, s.y * 0.52, 0), WALNUT, MeshKit.Pattern.PLAIN, 6)
+			"ball":
+				k.ball(Vector3.ONE * s.x * 0.5, Vector3.ZERO, tint, 14)
+				k.cylinder(s.x * 0.505, s.x * 0.16, Vector3.ZERO, CREAM, MeshKit.Pattern.PLAIN, 14)
+			"duckling":
+				var r := s.x * 0.5
+				k.ball(Vector3(r, r * 0.8, r * 1.1), Vector3(0, -r * 0.15, 0), tint, 14)
+				k.ball(Vector3.ONE * r * 0.62, Vector3(0, r * 0.75, r * 0.45), tint, 14)
+				k.ball(Vector3(r * 0.34, r * 0.13, r * 0.34), Vector3(0, r * 0.68, r * 1.05), Color("f47a1f"), 10)
+				for x: float in [-1.0, 1.0]:
+					k.ball(Vector3.ONE * r * 0.1, Vector3(x * r * 0.27, r * 0.92, r * 0.95), INK, 8)
+			"book":
+				k.box(s, Vector3.ZERO, tint, MeshKit.Pattern.PLAIN, 0.02)
+				k.box(s * Vector3(0.96, 0.66, 1.02), Vector3(0.02, 0, 0), CREAM, MeshKit.Pattern.PLAIN, 0.01)
+			"parcel":
+				k.box(s, Vector3.ZERO, tint, MeshKit.Pattern.PLAIN, 0.03)
+				k.box(s * Vector3(0.16, 1.02, 1.02), Vector3.ZERO, CREAM, MeshKit.Pattern.PLAIN, 0.01)
+			_:
+				k.box(s, Vector3.ZERO, tint, MeshKit.Pattern.PLAIN, minf(s.y * 0.42, 0.13))
+		_cache[key] = k.commit()
+	return _cache[key]
+
+
 static func ball_mesh(radius: float) -> ArrayMesh:
 	var key := "ball%f" % radius
 	if not _cache.has(key):

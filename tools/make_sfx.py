@@ -133,6 +133,115 @@ def ratchet():
     return out / np.abs(out).max() * 0.6
 
 
+def engine():
+    """Pull cord, two misfires, and a small motor that catches."""
+    t = np.arange(int(0.95 * RATE)) / RATE
+    rng = np.random.default_rng(21)
+    f = np.interp(t, [0, .12, .2, .32, .42, .95], [30, 70, 24, 62, 48, 96])
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    fire = np.maximum(0, np.sin(phase)) ** 6
+    x = fire * (np.tanh(3 * np.sin(phase * 3)) + rng.normal(0, .8, len(t)))
+    x *= np.interp(t, [0, .1, .19, .22, .33, .4, .5, .82, .95], [0, .8, .15, .7, .3, .8, 1, .8, 0])
+    x += sosfilt(butter(2, [900, 4200], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t))) * np.exp(-((t - .06) / .035) ** 2) * .5
+    x = highpass(x, 70)
+    return x / np.abs(x).max() * 0.6
+
+
+def saw():
+    """A blade that has met something it should not have."""
+    t = np.arange(int(0.16 * RATE)) / RATE
+    rng = np.random.default_rng(22)
+    grit = sosfilt(butter(2, [1500, 7500], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t)))
+    teeth = 0.55 + 0.45 * np.sign(np.sin(2 * np.pi * 145 * t))
+    x = grit * teeth + 0.35 * np.tanh(3 * np.sin(2 * np.pi * 290 * t)) + 0.3 * np.sin(2 * np.pi * 97 * t)
+    x *= np.minimum(1, t / 0.012) * np.clip((0.16 - t) / 0.05, 0, 1)
+    return highpass(x, 80) / np.abs(x).max() * 0.5
+
+
+def hiss():
+    """Pressure leaving somewhere it was supposed to stay."""
+    t = np.arange(int(0.3 * RATE)) / RATE
+    rng = np.random.default_rng(23)
+    x = sosfilt(butter(2, [1200, 9000], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t)))
+    x += 0.6 * sosfilt(butter(2, [150, 600], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t)))
+    x *= np.minimum(1, t / 0.02) * np.clip((0.3 - t) / 0.12, 0, 1)
+    return x / np.abs(x).max() * 0.5
+
+
+def boing():
+    """A taut membrane: the note drops and wobbles."""
+    t = np.arange(int(0.7 * RATE)) / RATE
+    f = 105 + 190 * np.exp(-t * 9) + 16 * np.sin(2 * np.pi * 9 * t) * np.exp(-t * 3)
+    phase = 2 * np.pi * np.cumsum(f) / RATE
+    x = (np.sin(phase) + .4 * np.sin(2 * phase + .4) + .15 * np.sin(3 * phase)) * np.exp(-t * 5.5)
+    x += np.random.default_rng(24).normal(0, .5, len(t)) * np.exp(-t * 90)
+    x[:80] *= np.linspace(0, 1, 80)
+    return x / np.abs(x).max() * 0.6
+
+
+def ceramic():
+    """Porcelain giving up: a dull crack, then a handful of bright shards that all ring differently."""
+    t = np.arange(int(0.8 * RATE)) / RATE
+    rng = np.random.default_rng(31)
+    x = sosfilt(butter(2, [500, 6500], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t))) * np.exp(-t * 55) * 1.6
+    for i in range(16):
+        at = int((0.004 + rng.random() ** 2 * 0.42) * RATE)
+        n = len(t) - at
+        f = rng.uniform(1700, 6200)
+        ring = np.sin(2 * np.pi * f * t[:n]) + 0.6 * np.sin(2 * np.pi * f * 1.593 * t[:n] + 1)
+        x[at:] += ring * np.exp(-t[:n] * rng.uniform(38, 90)) * rng.uniform(0.15, 0.5)
+    x *= np.clip((0.8 - t) / 0.1, 0, 1)
+    return highpass(x, 120) / np.abs(x).max() * 0.7
+
+
+def splash():
+    """A pipe that used to end in something."""
+    t = np.arange(int(1.1 * RATE)) / RATE
+    rng = np.random.default_rng(32)
+    x = sosfilt(butter(2, [350, 7000], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t)))
+    x *= np.minimum(1, t / 0.03) * np.exp(-t * 3.2) * (0.75 + 0.25 * np.sin(2 * np.pi * 11 * t + 3 * np.sin(2 * np.pi * 3 * t)))
+    for i in range(22):
+        at = int(rng.uniform(0.02, 0.85) * RATE)
+        n = min(len(t) - at, int(0.07 * RATE))
+        f = rng.uniform(500, 1500)
+        x[at:at + n] += np.sin(2 * np.pi * (f * t[:n] + f * 4 * t[:n] ** 2)) * np.exp(-t[:n] * 60) * 0.7
+    x *= np.clip((1.1 - t) / 0.2, 0, 1)
+    return x / np.abs(x).max() * 0.55
+
+
+def chord():
+    """An upright piano landing on most of its keys at once."""
+    t = np.arange(int(2.6 * RATE)) / RATE
+    rng = np.random.default_rng(33)
+    x = np.zeros(len(t))
+    for i, note in enumerate([28, 33, 34, 39, 45, 46, 52, 57, 58, 63, 70, 76]):
+        f = 440 * 2 ** ((note - 57) / 12) * rng.uniform(0.985, 1.015)
+        at = int(rng.uniform(0, 0.09) * RATE)
+        n = len(t) - at
+        for h in range(1, 7):
+            stretch = f * h * np.sqrt(1 + 0.0006 * h * h)
+            if stretch < 9000:
+                x[at:] += np.sin(2 * np.pi * stretch * t[:n] + rng.random() * 6) * np.exp(-t[:n] * (1.3 + h * 0.7)) / h ** 1.25
+    wood = sosfilt(butter(2, [90, 1400], "band", fs=RATE, output="sos"), rng.normal(0, 1, len(t))) * np.exp(-t * 24)
+    x = np.tanh(x / np.abs(x).max() * 1.6 + wood * 1.2)
+    x *= np.minimum(1, t / 0.002) * np.clip((2.6 - t) / 0.8, 0, 1)
+    return highpass(x, 45) / np.abs(x).max() * 0.75
+
+
+def bell():
+    """The works of a clock, all of them, at once."""
+    t = np.arange(int(1.5 * RATE)) / RATE
+    x = np.zeros(len(t))
+    for i, at in enumerate([0, .11, .19, .3, .44, .63]):
+        k = int(at * RATE)
+        u = t[:len(t) - k]
+        f = [820, 990, 760, 1130, 700, 880][i]
+        x[k:] += sum(g * np.sin(2 * np.pi * f * r * u) * np.exp(-u * d) for r, g, d in
+                     [(1, 1, 4), (2.76, .5, 7), (5.4, .25, 12), (0.5, .4, 3)]) * (1 - i * 0.12)
+    x *= np.minimum(1, t / 0.001) * np.clip((1.5 - t) / 0.4, 0, 1)
+    return x / np.abs(x).max() * 0.5
+
+
 def loop(x, seconds, cross=1.0):
     n, c = int(seconds * RATE), int(cross * RATE)
     x = np.resize(x, n + c)
@@ -142,7 +251,8 @@ def loop(x, seconds, cross=1.0):
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-SYNTH = {"ding": ding, "motor": motor, "ratchet": ratchet, "alarm": alarm}
+SYNTH = {"ding": ding, "motor": motor, "ratchet": ratchet, "alarm": alarm, "engine": engine, "saw": saw, "hiss": hiss, "boing": boing,
+         "ceramic": ceramic, "splash": splash, "chord": chord, "bell": bell}
 if "--synth-only" in sys.argv:  # These need no recordings.
     for name, make in SYNTH.items():
         save(name, make())
@@ -184,5 +294,5 @@ seconds = sum(len(x) for x in S.values()) / RATE
 print(f"{len(S)} sounds, {seconds:.0f} s total, sources: {len(used)}")
 (OUT / "CREDITS.md").write_text(
     "# Sound sources\n\nAll recordings below are CC0 (public domain): Kenney (kenney.nl) and Freesound contributors.\n"
-    "`squeak_*`, `alarm`, `ding`, `motor` and `ratchet` are synthesised by tools/make_sfx.py.\n\n"
+    "`squeak_*`, `alarm`, `bell`, `boing`, `ceramic`, `chord`, `ding`, `engine`, `hiss`, `motor`, `ratchet`, `saw` and `splash` are synthesised by tools/make_sfx.py.\n\n"
     + "\n".join(f"- {n}" for n in sorted(used)) + "\n", encoding="utf-8")

@@ -14,11 +14,20 @@ var follow: Node3D
 ## Which quarter turn we are on. The building is viewed corner-on from each.
 var quarter: int = 0
 var zoom: float = 14.0
+## Follow mode never shows less than this, however far the player zooms in.
+var least_size: float = 0.0
+## Looks down more, over the walls of a floor without its roof.
+var steep: bool = false
 var focus := Vector3(0, OVERVIEW_HEIGHT, 0)
 var cinematic_focus := Vector3(0, OVERVIEW_HEIGHT, 0)
 ## Its shadow range follows the view, so close-ups keep crisp shadows.
 var sun: DirectionalLight3D
 var cinematic_size: float = 26.0
+## Quarter turn that faces what the camera looks at, or -1 to keep the player's own.
+var cinematic_quarter: int = -1
+
+## The player has turned the view during this cinematic.
+var hands_on: bool = false
 
 var _yaw: float = PI * 0.25
 var _pitch: float = deg_to_rad(33.0)
@@ -34,7 +43,24 @@ func _ready() -> void:
 
 
 func rotate_quarter(direction: int) -> void:
+	if mode == Mode.CINEMATIC and cinematic_quarter >= 0:
+		# Whoever turns the view by hand knows better.
+		quarter = cinematic_quarter
+		cinematic_quarter = -1
+		hands_on = true
 	quarter += direction
+
+
+## The quarter turn from which a spot on the building's outside is seen best.
+static func quarter_facing(out: Vector3, now: int) -> int:
+	var best := posmod(now, 4)
+	var most := Vector3(sin(PI * 0.25 + best * PI * 0.5), 0, cos(PI * 0.25 + best * PI * 0.5)).dot(out) + 0.2 * out.length()
+	for q in 4:
+		var seen := Vector3(sin(PI * 0.25 + q * PI * 0.5), 0, cos(PI * 0.25 + q * PI * 0.5)).dot(out)
+		if seen > most:
+			most = seen
+			best = q
+	return best
 
 
 func zoom_by(steps: float) -> void:
@@ -73,19 +99,20 @@ func _step(delta: float) -> void:
 		Mode.FOLLOW:
 			if is_instance_valid(follow):
 				want_focus = follow.global_position + Vector3(0, 0.9, 0)
-			want_size = zoom
-			want_pitch = deg_to_rad(38.0)
+			want_size = maxf(zoom, least_size)
+			want_pitch = deg_to_rad(58.0 if steep else 38.0)
 		Mode.EXTERIOR:
 			want_size = maxf(zoom * 1.5, OVERVIEW_SIZE)
 		Mode.CINEMATIC:
 			want_focus = cinematic_focus
 			want_size = cinematic_size
 	var ease_move := 1.0 - exp(-(7.0 if mode == Mode.FOLLOW else 2.6) * delta)
-	var ease_turn := 1.0 - exp(-8.0 * delta)
+	var directed := mode == Mode.CINEMATIC and cinematic_quarter >= 0
+	var ease_turn := 1.0 - exp(-(2.2 if directed else 8.0) * delta)
 	focus = focus.lerp(want_focus, ease_move)
-	size = lerpf(size, want_size, 1.0 - exp(-5.0 * delta))
+	size = lerpf(size, want_size, 1.0 - exp(-(1.8 if directed else 5.0) * delta))
 	_pitch = lerpf(_pitch, want_pitch, ease_turn)
-	_yaw = lerpf(_yaw, PI * 0.25 + quarter * PI * 0.5, ease_turn)
+	_yaw = lerp_angle(_yaw, PI * 0.25 + (cinematic_quarter if directed else quarter) * PI * 0.5, ease_turn)
 	_shake = maxf(0.0, _shake - delta * 1.5)
 	_place()
 

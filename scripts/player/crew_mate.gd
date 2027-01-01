@@ -1,6 +1,6 @@
 class_name CrewMate
 extends Node
-## Steers the off-duty colleague while nobody plays them: follows the active worker's trail, takes the
+## Steers an off-duty colleague while nobody plays them: follows the active worker's trail, takes the
 ## other end of heavy things and otherwise waits. Writes a WorkerInput like any other player would.
 
 const STEP := 0.7
@@ -31,12 +31,12 @@ func dismiss() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not following or not is_instance_valid(leader) or not is_instance_valid(worker) or worker.controlled:
+	if not following or not is_instance_valid(leader) or not is_instance_valid(worker) or worker.controlled or worker.played:
 		return
 	var i := worker.input
 	i.move = Vector3.ZERO
 	i.run = false
-	if worker.state in [Worker.State.TUMBLING, Worker.State.RISING, Worker.State.HOISTING] or leader.is_down():
+	if worker.state in [Worker.State.TUMBLING, Worker.State.RISING, Worker.State.HOISTING, Worker.State.OPERATING] or leader.is_down() or worker.engine != "":
 		return
 	var lead := leader.global_position
 	if leader.is_on_floor() and (_trail.is_empty() or _trail[-1].distance_to(lead) > STEP):

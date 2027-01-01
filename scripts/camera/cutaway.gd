@@ -1,55 +1,146 @@
 class_name Cutaway
 extends Node
-## Opens the building like a dollhouse around the viewed worker. Purely visual: colliders are
-## untouched, only shader parameters and render layers change.
-
-const HIDDEN_LAYER := 1 << 1
-const NORMAL_LAYER := 1
-const OPEN_SKY := 90.0
-const STUB := 0.95
-const FRONT_KINDS := ["wall", "bearing", "partition", "column", "window", "door"]
+## Takes the roof off the whole floor the viewed worker is on, and everything above it. The walls stay at full height, and
+## nothing changes while walking about on one floor.
+## Purely visual, done in shaders/see_through.gdshaderinc. Things stay where they are and go on carrying.
+## The cut goes right over the tops of the walls.
+const OVER := 0.03
+## On the stairs it stays this far above their feet.
+const HEAD := 2.3
 
 var building: Building
 var camera: IsoCamera
 var viewer: Worker
-var lifts: Array[Elevator] = []
 ## Set false to show the whole exterior (detonation, inspection view).
 var enabled: bool = true
 ## Storey the viewer is on, or -1 outside.
 var level: int = -1
+## Stays true on a balcony or in a doorway.
+var indoors: bool = false
 
-var _slice: float = OPEN_SKY
-var _cuts: Dictionary = {}
-var _hidden_loose: Dictionary = {}
+var _away: float = 0.0
+var _is_cut: bool = false
+var _cut: float = 0.0
+var _goal: float = 0.0
+## Which height the pieces that are left out were chosen for.
+var _skipped: float = -1.0
+var _wait: float = 0.0
 
 
-## False where the picture has been cut away, so aiming passes through.
-func is_visible_at(body: Node3D, point: Vector3) -> bool:
-	if body is MemberBody:
-		return point.y <= float(_cuts.get((body as MemberBody).member.id, 1000.0)) + 0.02 \
-				and body.position.y < _slice + 1.6
-	return not _hidden_loose.has(body)
+## Whether something is there to be seen, or has been taken away.
+func is_visible_at(p: Vector3) -> bool:
+	return not _is_cut or p.y <= _cut or not _bounds().has_point(Vector2(p.x, p.z))
+
+
+func _bounds() -> Rect2:
+	return building.blueprint.footprint.grow(3.3)
+
+
+## Where pointing starts: on the cut, if the line from the camera crosses it over the building.
+func start_of(from: Vector3, dir: Vector3) -> Vector3:
+	if not _is_cut or from.y < _cut or dir.y > -0.01:
+		return from
+	var at := from + dir * ((from.y - _cut) / -dir.y)
+	return at if _bounds().has_point(Vector2(at.x, at.z)) else from
+
+
+func _on_stairs(at: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.5, 0), at - Vector3(0, 1.4, 0), Layers.MEMBER)
+	var hit := building.get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and hit["collider"] is MemberBody and (hit["collider"] as MemberBody).member.kind == "stair"
+
+
+## The roof is off, or on its way off.
+func is_open() -> bool:
+	return enabled and indoors and is_instance_valid(viewer) and viewer.state != Worker.State.OPERATING
+
+
+func _take_off(wanted: bool, delta: float) -> void:
+	var bp := building.blueprint
+	var top := bp.roof_height() + 4.0
+	if wanted:
+		if level >= 0:
+			var p := viewer.body_position()
+			_goal = level * bp.height + bp.height - bp.slab_t - bp.beam_d + OVER
+			if _on_stairs(p):
+				_goal = maxf(_goal, p.y + HEAD)
+		if not _is_cut:
+			_is_cut = true
+			_cut = top
+		_cut = lerpf(_cut, _goal, 1.0 - exp(-8.0 * delta))
+		if absf(_cut - _goal) < 0.01:
+			_cut = _goal
+	elif _is_cut:
+		_cut = lerpf(_cut, top + 3.0, 1.0 - exp(-8.0 * delta))
+		if _cut > top:
+			_is_cut = false
+	# What is wholly above only casts its shadow. Drawing it to throw every pixel away takes long.
+	_wait -= delta
+	var now := _cut if _is_cut else INF
+	if now != _skipped and (_wait <= 0.0 or now > _skipped):
+		_wait = 0.1
+		_skipped = now
+		_skip_above(now)
+
+
+func _skip_above(height: float) -> void:
+	var over := _bounds()
+	for id: int in building.bodies:
+		var b: MemberBody = building.bodies[id]
+		var mesh := b.mesh
+		if not is_instance_valid(mesh):
+			continue
+		var o := b.member.rest.origin
+		var h := b.member.size * 0.5
+		var r := b.member.rest.basis
+		var tall := absf(r.x.y) * h.x + absf(r.y.y) * h.y + absf(r.z.y) * h.z + 0.12
+		if b.member.kind == "beam":
+			tall = 0.0  # Goes with the ceiling it carries.
+		var gone := o.y - tall > height and over.has_point(Vector2(o.x, o.z))
+		if gone and not mesh.has_meta("shadow"):
+			mesh.set_meta("shadow", mesh.cast_shadow)
+			if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				mesh.visible = false
+			else:
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		elif not gone and mesh.has_meta("shadow"):
+			mesh.cast_shadow = mesh.get_meta("shadow")
+			mesh.visible = true
+			mesh.remove_meta("shadow")
 
 
 func _process(delta: float) -> void:
 	if building == null or building.graph == null:
 		return
 	_track_level()
-	var h := building.blueprint.height
-	var target := OPEN_SKY
-	if enabled and level >= 0:
-		target = level * h + h - building.blueprint.slab_t - building.blueprint.beam_d + 0.02
-	var start := minf(_slice, building.blueprint.roof_height() + 6.0) if target < _slice else _slice
-	_slice = lerpf(start, target, 1.0 - exp(-11.0 * delta))
-	if absf(_slice - target) < 0.02:
-		_slice = target
-	_apply_members(delta)
-	_apply_loose()
-	_apply_lifts()
+	# In at once, out only when they have really left, so a doorway or a balcony does not make it flap.
+	if is_instance_valid(viewer):
+		var p := viewer.body_position()
+		var fp := building.blueprint.footprint
+		if level >= 0:
+			indoors = true
+			_away = 0.0
+		elif not fp.grow(2.2 if p.y > 3.0 else 0.8).has_point(Vector2(p.x, p.z)) or p.y > building.blueprint.roof_height() - 0.6:
+			_away += delta
+			if _away > 0.25:
+				indoors = false
+	_take_off(is_open(), delta)
+	for w in building.workers:
+		# Whoever stands on what has been taken away is away, too.
+		w.visual.visible = w == viewer or is_visible_at(w.body_position() + Vector3(0, 0.3, 0))
+	var b := _bounds()
+	RenderingServer.global_shader_parameter_set("see_room_min", Vector4(b.position.x, 0, b.position.y, 1.0 if _is_cut else 0.0))
+	RenderingServer.global_shader_parameter_set("see_room_max", Vector4(b.end.x, _cut, b.end.y, 0))
+	RenderingServer.global_shader_parameter_set("see_dir", camera.global_basis.z)
+
+
+## Underside of the floor above the viewer, or far away outside.
+func ceiling() -> float:
+	return (level + 1) * building.blueprint.height - building.blueprint.slab_t if level >= 0 else 1000.0
 
 
 func _track_level() -> void:
-	if viewer == null:
+	if not is_instance_valid(viewer):
 		level = -1
 		return
 	var p := viewer.body_position()
@@ -64,105 +155,3 @@ func _track_level() -> void:
 		level = mini(level + 1, bp.storeys - 1)
 	elif floor_y < level - 0.35:
 		level = maxi(level - 1, 0)
-
-
-func _apply_members(delta: float) -> void:
-	var bp := building.blueprint
-	var base := level * bp.height
-	var toward := camera.toward_camera()
-	var from := viewer.body_position() if viewer else Vector3.ZERO
-	var active := enabled and level >= 0
-	var center := Vector3.ZERO
-	for id: int in building.bodies:
-		var body: MemberBody = building.bodies[id]
-		var m := body.member
-		var bottom := m.rest.origin.y - m.size.y * 0.5
-		var hide := bottom > _slice - 0.03 and m.kind != "stair"
-		if m.kind == "stair":
-			hide = active and m.level > level
-		var want := 1000.0
-		if not hide and active and m.level == level and m.kind in FRONT_KINDS:
-			var o := m.rest.origin
-			var ahead := (o - from).dot(toward) > -0.1
-			var facade := (o - center).dot(toward) > 0.0 and _on_facade(o)
-			if ahead or facade:
-				want = base + STUB
-				if m.kind == "window" or m.kind == "door":
-					hide = true
-		var cut := minf(want, _slice)
-		var now: float = _cuts.get(id, 1000.0)
-		if now < -50.0:
-			# Was hidden: walls grow back from the floor, everything else is simply there again.
-			now = bottom if m.kind in FRONT_KINDS else 1000.0
-			_cuts[id] = now
-		if want < 900.0 and now > base + bp.height:
-			now = base + bp.height
-		if want < 900.0:
-			cut = maxf(cut, move_toward(now, cut, delta * 26.0))
-		elif now < base + bp.height and active and m.level == level:
-			cut = minf(cut, now + delta * 26.0)
-		if cut > OPEN_SKY - 1.0:
-			cut = 1000.0
-		if m.kind == "stair" and not hide:
-			cut = 1000.0
-		if hide:
-			_set_hidden(body.mesh, true)
-			_cuts[id] = -100.0
-			continue
-		_set_hidden(body.mesh, false)
-		if absf(cut - now) > 0.001 or cut < 900.0 and now >= 900.0:
-			_cuts[id] = cut
-			body.mesh.set_instance_shader_parameter("cut_y", cut)
-
-
-## Rails and cars in front of the opened floor would stand in the picture, so they are cut as well.
-func _apply_lifts() -> void:
-	var active := enabled and level >= 0
-	for l in lifts:
-		if l.tower != null:
-			var cut := 1000.0
-			if active:
-				cut = level * building.blueprint.height + STUB if l.out.dot(camera.toward_camera()) > 0.0 else _slice
-			l.tower.set_instance_shader_parameter("cut_y", cut)
-			l.tower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if not l.broken:
-			l.visible = not active or l.global_position.y < level * building.blueprint.height + 1.0 or viewer.lift == l
-
-
-func _on_facade(o: Vector3) -> bool:
-	var f := building.blueprint.footprint
-	return absf(o.x) > f.end.x - 0.8 or absf(o.z) > f.end.y - 0.8
-
-
-func _set_hidden(node: MeshInstance3D, hidden: bool) -> void:
-	var want := HIDDEN_LAYER if hidden else NORMAL_LAYER
-	if node.layers == want:
-		return
-	node.layers = want
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if hidden \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	if hidden:
-		node.set_instance_shader_parameter("cut_y", 1000.0)
-	for child in node.find_children("*", "MeshInstance3D", true, false):
-		(child as MeshInstance3D).layers = want
-		(child as MeshInstance3D).cast_shadow = node.cast_shadow
-
-
-func _apply_loose() -> void:
-	var f := building.blueprint.footprint.grow(2.0)
-	for b in building.loose:
-		var p := b.global_position
-		var bottom := p.y - 0.4
-		var hide := bottom > _slice - 0.4 and f.has_point(Vector2(p.x, p.z))
-		if hide == _hidden_loose.has(b):
-			continue
-		if hide:
-			_hidden_loose[b] = true
-		else:
-			_hidden_loose.erase(b)
-		for child in b.get_children():
-			if child is MeshInstance3D:
-				_set_hidden(child, hide)
-	for b: Variant in _hidden_loose.keys():
-		if not is_instance_valid(b):
-			_hidden_loose.erase(b)

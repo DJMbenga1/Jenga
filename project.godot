@@ -31,6 +31,25 @@ common/max_physics_steps_per_frame=2
 3d/physics_engine="Jolt Physics"
 3d/default_gravity=9.81
 
+[shader_globals]
+
+see_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+see_room_min={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+see_room_max={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sway={
+"type": "vec4",
+"value": Vector4(0, 0, 48, 12)
+}
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

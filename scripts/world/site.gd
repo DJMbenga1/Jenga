@@ -41,7 +41,6 @@ func _ready() -> void:
 	_scaffold()
 	_street_furniture()
 	_neighbours()
-	_crane()
 	var mesh := MeshInstance3D.new()
 	mesh.mesh = _kit.commit()
 	add_child(mesh)
@@ -149,9 +148,9 @@ func _scaffold() -> void:
 		var y := level * STOREY
 		# A gap beside the ladder lets climbers through.
 		_block(Vector3(width - 0.55, 0.09, depth), Vector3(cx + 0.275, y - 0.045, 0), Color("d9a35c"), MeshKit.Pattern.BOARDS, 0.02)
+		# Planks to the wall along the whole side, because motor tools pull their operators forward.
+		_block(Vector3(0.75, 0.09, depth), Vector3(SCAFFOLD_X.y + 0.3, y - 0.045, 0), Color("e3b06a"), MeshKit.Pattern.BOARDS, 0.02)
 		for z in [-1.0, 1.0]:
-			# Planks to the wall, so breaking in does not take a leap.
-			_block(Vector3(0.75, 0.09, 1.7), Vector3(SCAFFOLD_X.y + 0.3, y - 0.045, z * 3.4), Color("e3b06a"), MeshKit.Pattern.BOARDS, 0.02)
 			_block(Vector3(0.55, 0.09, depth * 0.5 - 0.5),
 					Vector3(SCAFFOLD_X.x + 0.275, y - 0.045, z * (depth * 0.25 + 0.25)), Color("d9a35c"), MeshKit.Pattern.BOARDS, 0.02)
 			_block(Vector3(width, 0.07, 0.07), Vector3(cx, y + 0.95, z * SCAFFOLD_Z.y), YELLOW, MeshKit.Pattern.PLAIN, 0.02)
@@ -170,7 +169,7 @@ func _scaffold() -> void:
 
 func _street_furniture() -> void:
 	for p in [Vector3(-4.0, 0, 16.0), Vector3(4.0, 0, 16.0), Vector3(-4.0, 0, 20.6), Vector3(4.0, 0, 20.6),
-			Vector3(17.8, 0, 12.3), Vector3(18.6, 0, 11.4), Vector3(-18.5, 0, 14.8), Vector3(18.8, 0, -12.6)]:
+			Vector3(17.8, 0, 12.3), Vector3(18.6, 0, 11.4)]:
 		_kit.box(Vector3(0.46, 0.06, 0.46), p + Vector3(0, 0.05, 0), INK, MeshKit.Pattern.PLAIN, 0.03)
 		_kit.cylinder(0.19, 0.62, p + Vector3(0, 0.38, 0), Color("f26a24"), MeshKit.Pattern.PLAIN, 16, Basis(), 0.05)
 		_kit.cylinder(0.145, 0.14, p + Vector3(0, 0.42, 0), Color.WHITE, MeshKit.Pattern.PLAIN, 16, Basis(), 0.115)
@@ -230,23 +229,6 @@ func _neighbours() -> void:
 				_kit.box(Vector3(1.24, 1.72, 0.16), at + Vector3(x, 2.5 + f * 4.0, s.z * 0.5 + 0.08), Color("5d8fa3"), MeshKit.Pattern.PLAIN, 0.03)
 
 
-func _crane() -> void:
-	var base := Vector3(33.0, 0, -13.5)
-	var tall := 58.0
-	_block(Vector3(4.0, 1.0, 4.0), base + Vector3(0, 0.5, 0), Color("b9ada0"), MeshKit.Pattern.CONCRETE, 0.08)
-	_solid(Vector3(1.8, tall, 1.8), base + Vector3(0, tall * 0.5, 0))
-	for x in [-0.8, 0.8]:
-		for z in [-0.8, 0.8]:
-			_kit.box(Vector3(0.22, tall, 0.22), base + Vector3(x, tall * 0.5, z), YELLOW, MeshKit.Pattern.PLAIN, 0.02)
-	for i in int(tall / 2.9) - 1:
-		var tilt := Basis(Vector3.BACK, 0.98 if i % 2 else -0.98)
-		for z in [-0.8, 0.8]:
-			_kit.box(Vector3(3.0, 0.13, 0.13), base + Vector3(0, 2.6 + i * 2.9, z), YELLOW, MeshKit.Pattern.PLAIN, 0.01, tilt)
-	_kit.box(Vector3(2.6, 2.6, 2.4), base + Vector3(-0.4, tall - 1.0, 1.5), RED, MeshKit.Pattern.PLAIN, 0.2)
-	_kit.box(Vector3(25.0, 0.6, 0.9), base + Vector3(-8.0, tall + 0.7, 0), YELLOW, MeshKit.Pattern.PLAIN, 0.1)
-	_kit.box(Vector3(2.8, 2.2, 1.8), base + Vector3(3.2, tall, 0), Color("b9ada0"), MeshKit.Pattern.CONCRETE, 0.1)
-
-
 func _signs() -> void:
 	for d in [["SAFETY IS A FEELING", Vector3(-22.5, 1.0, 22.07), RED], ["ALL VISITORS MUST REPORT", Vector3(22.5, 1.0, 22.07), BLUE]]:
 		_kit_label(d[0], d[1], 0.0, 0.0052, INK)
@@ -294,10 +276,8 @@ func _light() -> void:
 	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 5.0
-	env.ssao_enabled = true
-	env.ssao_radius = 1.1
-	env.ssao_intensity = 1.7
-	env.ssao_power = 1.4
+	# No ambient occlusion: it needs a whole extra pass over the building, 4 of 20 ms a frame on a GTX 1050,
+	# and side by side nobody can tell the difference in this light.
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.03

@@ -9,7 +9,9 @@ enum Pattern { PLAIN, CONCRETE, BRICK, GRAIN, STEEL, TILE, PLASTER, BOARDS, HAZA
 const PATTERN_SCALE := 1.0 / 15.0
 
 static var _surface: ShaderMaterial
-static var _glass: StandardMaterial3D
+static var _holed: ShaderMaterial
+static var _glass: ShaderMaterial
+static var _chunk: ShaderMaterial
 
 var _verts := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -24,16 +26,26 @@ static func surface_material() -> ShaderMaterial:
 	return _surface
 
 
-static func glass_material() -> StandardMaterial3D:
+## For members with pieces knocked out of them.
+static func holed_material() -> ShaderMaterial:
+	if _holed == null:
+		_holed = ShaderMaterial.new()
+		_holed.shader = load("res://shaders/surface_holed.gdshader")
+	return _holed
+
+
+## For the pieces that fall out of them: two of the colours come with the instance.
+static func chunk_material() -> ShaderMaterial:
+	if _chunk == null:
+		_chunk = ShaderMaterial.new()
+		_chunk.shader = load("res://shaders/surface_chunk.gdshader")
+	return _chunk
+
+
+static func glass_material() -> ShaderMaterial:
 	if _glass == null:
-		_glass = StandardMaterial3D.new()
-		_glass.albedo_color = Color(0.62, 0.9, 0.96, 0.42)
-		_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_glass.roughness = 0.08
-		_glass.metallic_specular = 0.9
-		_glass.emission_enabled = true
-		_glass.emission = Color(0.35, 0.6, 0.68)
-		_glass.emission_energy_multiplier = 0.25
+		_glass = ShaderMaterial.new()
+		_glass.shader = load("res://shaders/glass.gdshader")
 	return _glass
 
 
@@ -77,6 +89,45 @@ func box(size: Vector3, at := Vector3.ZERO, color := Color.WHITE, pattern := Pat
 			for sz in 2:
 				_tri(base + sx * 4 + sy + sz * 2, base + 8 + sy * 4 + sz + sx * 2,
 						base + 16 + sz * 4 + sx + sy * 2, center)
+	return self
+
+
+## A flat convex polygon given thickness, with chamfered rims. `flat`: it lies in the XZ plane, else XY.
+func prism(poly: PackedVector2Array, from: float, to: float, color := Color.WHITE, pattern := Pattern.PLAIN,
+		flat := false, bevel := 0.04) -> MeshKit:
+	var tint := Color(color.r, color.g, color.b, pattern * PATTERN_SCALE)
+	var n := poly.size()
+	var middle := Vector2.ZERO
+	for p in poly:
+		middle += p / n
+	var place := func(p: Vector2, d: float) -> Vector3: return Vector3(p.x, d, p.y) if flat else Vector3(p.x, p.y, d)
+	var center: Vector3 = place.call(middle, (from + to) * 0.5)
+	var c := minf(bevel, (to - from) * 0.4)
+	for end in [[from, c, -1.0], [to, -c, 1.0]]:
+		var base := _verts.size()
+		var normal: Vector3 = place.call(Vector2.ZERO, end[2])
+		for p in poly:
+			_verts.append(place.call(p + (middle - p).normalized() * c, end[0]))
+			_normals.append(normal)
+			_colors.append(tint)
+		for i in range(1, n - 1):
+			_tri(base, base + i, base + i + 1, center)
+	for i in n:
+		var p := poly[i]
+		var q := poly[(i + 1) % n]
+		var out := (q - p).orthogonal().normalized()
+		if out.dot(p - middle) < 0.0:
+			out = -out
+		var normal: Vector3 = place.call(out, 0.0)
+		var pi := p + (middle - p).normalized() * c
+		var qi := q + (middle - q).normalized() * c
+		var base := _verts.size()
+		for v in [[pi, from], [qi, from], [p, from + c], [q, from + c], [p, to - c], [q, to - c], [pi, to], [qi, to]]:
+			_verts.append(place.call(v[0], v[1]))
+			_normals.append(normal)
+			_colors.append(tint)
+		for k in 3:
+			_quad(base + k * 2, base + k * 2 + 1, base + k * 2 + 3, base + k * 2 + 2, center)
 	return self
 
 

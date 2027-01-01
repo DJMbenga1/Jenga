@@ -15,11 +15,12 @@ var _approved := {"totals": [0, 0], "components": [0, 0], "furniture": [0, 0]}
 
 ## Quota for a round, never more than a fixed share of what still stands.
 ## Returns {"quota": int, "reduced": bool}.
-static func quota_for(round_index: int, standing_value: int) -> Dictionary:
+static func quota_for(round_index: int, standing_value: int, factor := 1.0) -> Dictionary:
 	var rules := Tuning.rules()
 	var table: Array = rules["quotas"]
 	var wanted := int(table[mini(round_index, table.size() - 1)])
 	wanted += maxi(0, round_index - table.size() + 1) * int(rules["quota_growth_after"])
+	wanted = roundi(wanted * factor / 5.0) * 5 if factor != 1.0 else wanted
 	var most := int(standing_value * float(rules["quota_share_of_standing_max"]))
 	if wanted > most:
 		return {"quota": maxi(5, most / 5 * 5), "reduced": true}
@@ -49,6 +50,14 @@ func record(team: int, value: int, structural: bool) -> void:
 		structural_points += value
 	else:
 		loose_points += value
+		furniture[team] += 1
+
+
+## Something that fell after the turn was over, before the next crew had touched anything.
+func record_late(team: int, value: int, structural: bool) -> void:
+	totals[team] += value
+	components[team] += 1
+	if not structural:
 		furniture[team] += 1
 
 

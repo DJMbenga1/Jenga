@@ -4,6 +4,9 @@ extends Node
 
 const VOICES := 28
 
+## Set on a host: relay.call([id, at, volume_db, pitch, gap]) for every sound with a place.
+var relay: Callable
+
 var _streams: Dictionary = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _flat: Array[AudioStreamPlayer] = []
@@ -47,6 +50,8 @@ func _ready() -> void:
 func play(id: String, at: Vector3, volume_db := 0.0, pitch := 1.0, gap := 0.05) -> void:
 	if not _allowed(id, gap):
 		return
+	if relay.is_valid():
+		relay.call([id, at, volume_db, pitch, gap])
 	var p := _voices[_next]
 	_next = (_next + 1) % VOICES
 	p.stream = (_streams[id] as Array).pick_random()

@@ -127,6 +127,39 @@ func build_tower(parent: Node3D) -> void:
 	body.add_child(tower)
 
 
+# --- Over the network -----------------------------------------------------------------------------
+
+func net_state() -> Array:
+	return [global_position.y, target_stop, broken, _gate_shape.disabled]
+
+
+## Whoever is `riding` and moves by themselves on this computer goes up and down with it.
+func net_apply(s: Array, riding: Worker = null) -> void:
+	if broken:
+		return
+	var rise := float(s[0]) - global_position.y
+	if riding != null and contains(riding.global_position):
+		riding.global_position.y += rise
+	if absf(rise) > 0.00005:
+		global_position.y = s[0]
+	target_stop = s[1]
+	if _gate_shape.disabled != bool(s[3]):
+		_gate_shape.disabled = s[3]
+		_gate.visible = not s[3]
+	if s[2]:
+		# The car is a loose body by now.
+		broken = true
+		_mesh.visible = false
+		collision_layer = 0
+		for c in get_children():
+			if c is CollisionShape3D:
+				(c as CollisionShape3D).set_deferred("disabled", true)
+
+
+func become_puppet() -> void:
+	set_physics_process(false)
+
+
 # --- Riding -------------------------------------------------------------------------------------
 
 func contains(p: Vector3) -> bool:
@@ -212,7 +245,10 @@ func _physics_process(delta: float) -> void:
 			var q := global_transform.affine_inverse() * w.global_position
 			if rise < 0.0 and absf(q.x) < half and absf(q.z) < half and q.y < -0.2 and q.y > -1.6:
 				w.knock(out * 5.0 + Vector3.UP * 2.0, 1.2)
-	global_position.y = next
+	# Written only when it moves: a body that is placed anew every tick keeps everything that touches it awake,
+	# and with it the whole heap behind. Rounding alone makes `rise` differ from zero.
+	if absf(rise) > 0.00005:
+		global_position.y = next
 	var open: bool = target_stop == 0 and next < stops[0] + 0.05
 	if _gate_shape.disabled != open:
 		_gate_shape.disabled = open

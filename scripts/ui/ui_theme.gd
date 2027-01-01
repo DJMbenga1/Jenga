@@ -9,8 +9,9 @@ const CHARCOAL := Color("2b2730")
 const MUTED := Color("7d7468")
 const GREEN := Color("3f9b56")
 const ALERT := Color("d8352a")
-const TEAM_COLORS := [Color("e8502e"), Color("2b74c9")]
-const TEAM_NAMES := ["RED & SONS", "BLUE CHIP"]
+## The two companies, and those who want neither.
+const TEAM_COLORS := [Color("e8502e"), Color("2b74c9"), Color("9a4fc4")]
+const TEAM_NAMES := ["RED & SONS", "BLUE CHIP", "THE RESIDENTS"]
 
 static var _display: Font
 static var _body: Font

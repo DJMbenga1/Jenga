@@ -1,7 +1,7 @@
 # Sound sources
 
 All recordings below are CC0 (public domain): Kenney (kenney.nl) and Freesound contributors.
-`squeak_*`, `alarm`, `ding`, `motor` and `ratchet` are synthesised by tools/make_sfx.py.
+`squeak_*`, `alarm`, `bell`, `boing`, `ceramic`, `chord`, `ding`, `engine`, `hiss`, `motor`, `ratchet`, `saw` and `splash` are synthesised by tools/make_sfx.py.
 
 - freesound/fs103997.mp3
 - freesound/fs181054.mp3

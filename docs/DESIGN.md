@@ -28,7 +28,8 @@ that brings it down loses. 2-8 players, teams of 1-4, 10-20 minute matches.
 7. If the platform under the giant rubber duck drops below about 45% of its original height, the
    active team loses.
 8. Missing the quota triggers **Corporate Assistance**: a clearly telegraphed, reckless intervention
-   that is attributed to the team that stalled.
+   that is attributed to the team that stalled. It escalates with every miss, and the next one is shown in advance,
+   so that meeting the quota is always the better idea.
 9. Quotas are never impossible. When too little remains, the quota shrinks and the turn is announced
    as a final inspection.
 
@@ -54,11 +55,13 @@ The building is twice the original size, so sabotage and evacuation are longer t
 
 ## Later scope
 
-- **Equipment:** dynamite, jackhammer, chainsaw, rocket launcher, wrecking ball, magnet, giant
-  spring, expanding foam, leaf blower, portable black hole. Randomised shared
+- **Equipment:** (done: charges, jackhammer, saw, rocket launcher, barrels, winch, thumper, gas cylinder, The Big One,
+  airbag, wrecking crane, forklift, drill tractor, expanding foam, turbo charge, leaking fuel tank, mending cannon, guided javelin, bouncy ball,
+  excavator, precision laser, crew ladders, harness lines, steel beams) magnet, giant
+  spring, leaf blower, portable black hole. Randomised shared
   loadouts with one guaranteed reliable tool.
-- **Reinforcement:** foam and counterweights as real load paths.
-- **Inactive team:** observation area, blueprint marking, one nuisance ability per match that can
+- **Reinforcement:** counterweights as real load paths.
+- **Inactive team:** (done: walking about outside, watching the others) blueprint marking, one nuisance ability per match that can
   never cause a collapse.
 - **Modes:** Free-for-all, Cooperative, Double Trouble, Sandbox.
 - **Maps:** Apartment, Office, Hotel, Mall, Construction Site, Museum, Hospital, Water Tower, Castle,
@@ -71,10 +74,25 @@ The building is twice the original size, so sabotage and evacuation are longer t
 
 1. Playable structural prototype. Done.
 2. Physical comedy and structural depth: ragdolls, two hands, throwing, player weight, jacks, and a
-   building of eight storeys at double size with elevators (this build).
-3. Real multiplayer: host-authoritative, 2-8 players.
+   building of eight storeys at double size with elevators. Then, after playing it: stronger demolition, a
+   wrecking crane, more ways to repair, escalating assistance and a dithered view. Then piecewise fracture, unruly
+   motor tools, vehicles, a toolbox with three jobs, crews of three and eight bodies. Then three separate
+   trades and a box of company tools, a loose wrecking ball and a live blueprint. Then trades dealt out every
+   round, a locked box for each, an excavator and a precision laser. Done.
+3. Real multiplayer: two to eight players at their own computers, one of them hosting. Lobby with invitations, free choice of sides,
+   crews of 1 to 4, coming late and coming back, watching, picking up colleagues, rematches (this build). Direct connections only:
+   Steam, a relay for players whose router cannot be set up, and voice chat are left for later.
 4. Strategic depth and content.
 5. Presentation and commercial polish.
+
+**Being tried:** pipes that leak water and gas, and residents who get in the way (two on the first floor). If they work, there are to be
+more of them the higher the floor.
+
+**Noted for later:** the laser is meant as a reward for beating three times the quota. It is always there for now
+(`laser_quota_multiple`).
+
+**Noted for later:** colleagues who are not played by a person only follow and carry. They should get work of their own
+that suits their trade: demolish, drive, repair.
 
 ## Risks watched from day one
 

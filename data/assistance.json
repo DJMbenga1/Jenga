@@ -1,0 +1,63 @@
+{
+  "_": "What happens when a team misses its quota. Level 1 is a team's first miss, level 2 its second, and so on.",
+  "telegraph_seconds": 4.0,
+  "_growth": "Beyond the highest level, everything grows by this share per extra miss and two measures arrive together.",
+  "growth_per_extra_level": 0.35,
+  "reminders": [
+    "",
+    "This is your first reminder.",
+    "This is your second reminder.",
+    "This is your third reminder. Your file has been moved to a larger cabinet.",
+    "Corporate no longer counts your reminders."
+  ],
+  "kinds": {
+    "weight": {
+      "level": 1, "title": "A PAPERWEIGHT",
+      "line": "Corporate assistance has been dispatched. Please keep the roof clear.",
+      "after": "Your assistance has been delivered. An invoice will follow.",
+      "count": 1, "mass": 26000, "height": 82
+    },
+    "recital": {
+      "level": 1, "title": "A PIANO RECITAL",
+      "line": "To lift morale, a recital has been arranged. The pianos are on their way down.",
+      "after": "Thank you for attending the recital. Refunds are not available.",
+      "count": 8, "mass": 4500, "height": 82, "interval": 0.5
+    },
+    "memo": {
+      "level": 1, "title": "AN URGENT MEMO",
+      "line": "An urgent memo about your quota has been sent by the fastest available means.",
+      "after": "Please confirm in writing that you have received the memo.",
+      "count": 1, "radius": 6.5, "damage": 720, "push": 20, "speed": 46
+    },
+    "returns": {
+      "level": 2, "title": "RETURNED OFFICE EQUIPMENT",
+      "line": "The photocopiers you reported as faulty are being returned to you.",
+      "after": "The paper jam has been resolved.",
+      "count": 9, "radius": 4.0, "damage": 500, "push": 14, "speed": 40, "interval": 0.45
+    },
+    "intern": {
+      "level": 2, "title": "AN INTERN",
+      "line": "An intern will be operating the crane today. Please make them feel welcome.",
+      "after": "The intern has been promoted.",
+      "seconds": 12
+    },
+    "manager": {
+      "level": 3, "title": "THE REGIONAL INSPECTOR",
+      "line": "The regional inspector will be dropping in to discuss your performance.",
+      "after": "The regional inspector was not satisfied.",
+      "count": 1, "mass": 60000, "height": 95
+    },
+    "satellite": {
+      "level": 3, "title": "THE COMPANY SATELLITE",
+      "line": "The company satellite has been reassigned to your project, effective immediately.",
+      "after": "Weather forecasts will be less accurate until further notice.",
+      "count": 1, "radius": 12, "damage": 1500, "push": 30, "speed": 58
+    },
+    "bowling": {
+      "level": 4, "title": "A TEAM BUILDING EXERCISE",
+      "line": "Attendance at this team building exercise is mandatory. Please stand behind the pins.",
+      "after": "Corporate is pleased with everybody's participation.",
+      "count": 1, "mass": 70000, "radius": 2.6, "speed": 30
+    }
+  }
+}

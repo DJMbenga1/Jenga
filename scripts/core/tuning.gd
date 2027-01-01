@@ -52,3 +52,50 @@ static func value_at(value: int, storey: int) -> int:
 
 static func equipment(id: String) -> Dictionary:
 	return file("equipment")["tools"][id]
+
+
+static func role(id: String) -> Dictionary:
+	return file("equipment")["roles"][id]
+
+
+static func role_tools(id: String) -> Array:
+	return role(id)["tools"]
+
+
+## Tools from the long box in the yard, which anybody may carry.
+static func shared_tools() -> Array:
+	return file("equipment")["shared"]
+
+
+## What lies in the box of a trade, for nobody else.
+static func box_tools(role_id: String) -> Array:
+	return role(role_id)["box"]
+
+
+## Whether somebody of this trade may take a tool out of a box.
+static func may_carry(role_id: String, tool_id: String) -> bool:
+	return tool_id in shared_tools() or tool_id in box_tools(role_id)
+
+
+## The trades there are, in the order they are handed out.
+static func trades() -> Array:
+	return file("equipment")["roles"].keys().filter(func(id: String) -> bool: return id != "")
+
+
+## Something to sit in instead of carry.
+static func is_machine(id: String) -> bool:
+	return equipment(id).get("machine", false)
+
+
+## The crane, the vehicles and the laser are for people who have a licence, or at least the trade.
+static func may_drive(role_id: String) -> bool:
+	return role(role_id).get("machines", false)
+
+
+## The role that comes with a tool, or whose box it lies in.
+static func role_for(tool_id: String) -> String:
+	var roles: Dictionary = file("equipment")["roles"]
+	for id: String in roles:
+		if id != "" and (tool_id in roles[id]["tools"] or tool_id in roles[id]["box"]):
+			return id
+	return ""

@@ -21,6 +21,8 @@
   "elevator": {"segment": 2, "width": 1.3},
   "goods_hoist": {"segment": 4},
   "drainpipes": [[1, 2, 1], [2, 0, -1]],
+  "_plumbing": "Which rooms have water and gas laid on. The pipes find their own way there.",
+  "plumbing": {"water": ["kitchen", "bathroom", "laundry"], "gas": ["kitchen"]},
   "floors": [
     {
       "north": "WOWWOW", "south": "WODDDW", "west": "OWWO", "east": "OWEO",

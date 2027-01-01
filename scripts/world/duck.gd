@@ -33,7 +33,7 @@ var _shock: float = 0.0
 var _interest := Vector3.ZERO
 var _interest_left: float = 0.0
 var _gaze := Vector2.ZERO
-var _toy: StandardMaterial3D
+var _toy: ShaderMaterial
 var _body: Node3D
 var _head: Node3D
 var _jaw: Node3D
@@ -44,17 +44,8 @@ var _eyes: Array[Node3D] = []
 
 
 func _ready() -> void:
-	_toy = StandardMaterial3D.new()
-	_toy.vertex_color_use_as_albedo = true
-	_toy.vertex_color_is_srgb = true
-	_toy.roughness = 0.28
-	_toy.metallic_specular = 0.55
-	_toy.clearcoat_enabled = true
-	_toy.clearcoat = 0.4
-	# A little glow keeps the duck unmistakably yellow in its own shadow.
-	_toy.emission_enabled = true
-	_toy.emission = Color(0.36, 0.2, 0.01)
-	_toy.emission_energy_multiplier = 0.55
+	_toy = ShaderMaterial.new()
+	_toy.shader = load("res://shaders/rubber.gdshader")
 	_body = _joint(self, Vector3.ZERO)
 	var torso := SdfMesher.new()
 	torso.add(Vector3(0, 0.78, -0.05), Vector3(0.92, 0.72, 1.1), YELLOW, 0.3)

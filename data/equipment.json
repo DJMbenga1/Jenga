@@ -1,28 +1,153 @@
 {
-  "order": ["hammer", "bomb", "ball", "jack", "brace", "strap"],
+  "_roles": "The three trades. At the start of every round each member of a crew is given another one. tools: the kit they always carry. box: what lies in their own box in the yard, which nobody else can open. machines: may drive the crane, the vehicles and the laser.",
+  "roles": {
+    "": {"label": "NO TRADE YET", "line": "", "color": "d9cdb8", "tools": [], "box": []},
+    "demolisher": {"label": "DEMOLISHER", "line": "Takes the building apart", "color": "e8502e", "tools": ["saw", "rocket", "big"], "box": ["javelin", "bouncer"]},
+    "operator": {"label": "OPERATOR", "line": "Drives everything with an engine", "color": "f5b82e", "tools": ["turbo", "spill", "thumper"], "box": ["winch", "ball"], "machines": true},
+    "fixer": {"label": "FIXER", "line": "Keeps the rest of it standing", "color": "6fc3a4", "tools": ["mender", "rebuild", "foam"], "box": ["ladder", "harness", "girder"]}
+  },
+  "_shared": "The company tools in the long box. Anybody may carry `pockets` of them, or of the tools in their own box, besides their kit. Everybody turns up with the first one.",
+  "shared": ["drill", "bomb", "barrel", "gas", "jack", "brace", "tower", "strap", "cushion"],
+  "pockets": 2,
+  "_count": "Per turn and crew. -1 is unlimited. With per_second the count is running time in that many units per second. per_match: the count is for the whole match and never filled up again. machine: not carried, workers sit in it.",
+  "_engine": "Motor tools keep running. clicks: quick clicks that switch them off. limit: seconds until they tear loose. wander: how far the aim strays. obeys: how fast it follows. pull: drag ahead and sideways in m/s. runs_off: carries on alone after throwing its operator.",
   "tools": {
-    "hammer": {
-      "label": "SLEDGEHAMMER", "count": -1, "reach": 2.5,
-      "damage": 42, "swing_time": 0.5, "hit_time": 0.22, "push": 2.6
+    "drill": {
+      "label": "JACKHAMMER", "count": -1, "per_second": 10, "reach": 2.5,
+      "damage": 8, "push": 1.5,
+      "engine": {"clicks": 3, "limit": 9.0, "wander": 0.55, "obeys": 3.2, "pull": [0.7, 1.7], "runs_off": true}
+    },
+    "saw": {
+      "label": "CONCRETE SAW", "count": 180, "per_second": 10, "reach": 2.7,
+      "damage": 24, "push": 2.5,
+      "engine": {"clicks": 4, "limit": 7.0, "wander": 0.75, "obeys": 2.4, "pull": [2.6, 1.0], "runs_off": true}
     },
     "bomb": {
-      "label": "STICKY CHARGE", "count": 2, "reach": 4.6,
-      "radius": 3.6, "damage": 400, "push": 11.0
+      "label": "STICKY CHARGE", "count": 3, "reach": 4.6,
+      "radius": 5.0, "damage": 640, "push": 16.0, "fuse": 5.0
+    },
+    "barrel": {
+      "label": "VOLATILE BARREL", "count": 2, "reach": 3.0,
+      "mass": 70, "hp": 30, "burst_speed": 7.0, "radius": 5.6, "damage": 600, "push": 18.0
+    },
+    "rocket": {
+      "label": "ROCKET LAUNCHER", "count": 3, "reach": 90.0,
+      "speed": 38.0, "radius": 3.8, "damage": 480, "push": 13.0, "wobble": 0.5
+    },
+    "big": {
+      "label": "THE BIG ONE", "count": 1, "reach": 3.0,
+      "mass": 88, "hp": 60, "burst_speed": 15.0, "fuse": 8.0, "radius": 10.5, "damage": 900, "push": 26.0
+    },
+    "winch": {
+      "label": "TOW WINCH", "count": 5, "reach": 15.0,
+      "damage": 15, "seconds": 3.4, "pull": 9.0
+    },
+    "thumper": {
+      "label": "GROUND THUMPER", "count": 160, "per_second": 10, "reach": 2.5,
+      "damage": 60, "radius": 3.4, "beat": 6,
+      "engine": {"clicks": 3, "limit": 8.0, "wander": 0.9, "obeys": 1.6, "pull": [1.7, 1.5], "runs_off": true}
+    },
+    "turbo": {
+      "_": "Used from a seat. top and pull: how much faster and stronger, slump: seconds of getting its breath back, at slump_top and slump_pull. crane_*: the same for the trolley of the crane.",
+      "label": "TURBO CHARGE", "count": 3, "reach": 2.6, "seat": true,
+      "seconds": 2.6, "top": 2.4, "pull": 3.4, "slump": 3.2, "slump_top": 0.35, "slump_pull": 0.6,
+      "crane_top": 1.7, "crane_pull": 2.4, "crane_slump_top": 0.3, "crane_slump_pull": 0.7
+    },
+    "spill": {
+      "_": "Used from a seat. turns: how many turns a puddle stays. grip: what is left of a vehicle's grip on it.",
+      "label": "LEAKING FUEL TANK", "count": 3, "reach": 2.6, "seat": true,
+      "seconds": 3.5, "radius": 1.6, "every": 1.5, "turns": 2, "most": 60, "grip": 0.1
+    },
+    "gas": {
+      "label": "LOOSE GAS CYLINDER", "count": 3, "reach": 3.0,
+      "mass": 82, "hp": 45, "burst_speed": 60.0, "fuse": 5.0, "hiss": 1.1, "thrust": 26.0, "radius": 4.6, "damage": 420, "push": 16.0
     },
     "ball": {
-      "label": "OVERSIZED BOWLING BALL", "count": 1, "reach": 3.0,
-      "mass": 5200, "radius": 0.85, "throw_speed": 9.0
+      "label": "OVERSIZED BOWLING BALL", "count": 2, "reach": 3.0,
+      "mass": 9000, "radius": 0.95, "throw_speed": 14.0
+    },
+    "crane": {
+      "_": "Not carried: workers climb into its cab. The count is engine time. speed, pull: of the trolley, the only thing the levers move. gravity: how hard the ball swings back. overrun: metres the trolley may roll in over the wall with the ball low. lean: sideways share of the cable at which the ball holds the trolley back.",
+      "label": "WRECKING CRANE", "machine": true, "count": 900, "per_second": 10, "reach": 2.6,
+      "mass": 60000, "radius": 2.2, "gravity": 2.4, "ram": 2.6,
+      "top": 12.5, "pull": 11.0, "gentle": 0.4, "overrun": 5.0, "lean": 0.6,
+      "raise_speed": 6.0, "lower_speed": 9.0, "cost": 0.7
+    },
+    "forklift": {
+      "label": "FORKLIFT", "machine": true, "count": 1000, "per_second": 10, "reach": 2.6,
+      "mass": 7000, "speed": 6.8, "boost": 1.6, "pull": 7.5, "turn": 1.9, "grip": 9.0,
+      "lift": [0.12, 3.4], "lift_speed": 1.7, "load": 5200, "ram": 2.6
+    },
+    "digger": {
+      "label": "DRILL TRACTOR", "machine": true, "count": 840, "per_second": 10, "reach": 2.6,
+      "mass": 9000, "speed": 4.8, "boost": 1.5, "pull": 6.0, "turn": 1.6, "grip": 9.0,
+      "lift": [0.75, 3.3], "lift_speed": 1.6, "damage": 26, "run_down": 2.6, "ram": 1.6
+    },
+    "excavator": {
+      "_": "load: kilograms the bucket holds. big: anything heavier than this is bitten into pieces first, claw: hit points per tenth of a second. scoop: radius around the bucket. dump: kilograms per second into the skip.",
+      "label": "EXCAVATOR", "machine": true, "count": 1000, "per_second": 10, "reach": 2.6,
+      "mass": 9000, "speed": 5.6, "boost": 1.5, "pull": 6.5, "turn": 1.8, "grip": 9.0,
+      "lift": [0.35, 7.6], "lift_speed": 3.4, "ram": 0.6,
+      "load": 14000, "big": 5000, "claw": 45, "scoop": 1.9, "dump": 9000
+    },
+    "laser": {
+      "_": "Not carried: the operator sits at it. One shot per round. charge: seconds between the click and the shot. small: hit points it takes from what is wide and thin, as a share of all it has. speed, slow: metres per second the aim moves.",
+      "label": "PRECISION LASER", "machine": true, "count": -1, "reach": 2.8,
+      "charge": 1.4, "radius": 0.3, "small": 0.5, "speed": 9.0, "slow": 2.0, "loose": 400
+    },
+    "javelin": {
+      "_": "Climbs out of reach and comes down on the point aimed at. While the button is held it follows the pointer. turn: how fast it changes direction, in radians per second.",
+      "label": "GUIDED JAVELIN", "count": 1, "reach": 220.0,
+      "speed": 27.0, "turn": 3.6, "radius": 4.4, "damage": 1150, "push": 22.0
+    },
+    "bouncer": {
+      "_": "speed: what it comes off every bounce with. damage: per bounce. seconds: until it runs out of air.",
+      "label": "GIANT BOUNCY BALL", "count": 1, "reach": 3.0,
+      "mass": 1500, "radius": 1.25, "throw_speed": 15.0, "speed": 18.0, "damage": 100, "seconds": 11.0
+    },
+    "ladder": {
+      "label": "TEAM LADDER", "count": 3, "reach": 4.0, "storeys": 2, "mass": 40
+    },
+    "harness": {
+      "label": "TEAM HARNESS LINE", "count": 2, "reach": 28.0, "speed": 9.0
+    },
+    "girder": {
+      "_": "Leaning beams between the yard and the columns of the side one stands on. storey: how high up they reach. out: how far from the wall they may stand, first choice first.",
+      "label": "GIANT STEEL BEAMS", "count": 1, "per_match": true, "reach": 30.0,
+      "material": "steel", "width": 0.85, "beams": 3, "storey": 3, "out": [9.5, 8.0, 6.5]
     },
     "jack": {
-      "label": "HYDRAULIC JACK", "count": 1, "reach": 3.2,
-      "material": "steel", "width": 0.5, "lift_kn": 140
+      "label": "HYDRAULIC JACK", "count": 2, "reach": 3.2,
+      "material": "steel", "width": 0.5, "take_up": 0.4
     },
     "brace": {
-      "label": "TIMBER PROP", "count": 2, "reach": 3.2,
-      "material": "wood", "width": 0.32
+      "label": "TIMBER PROP", "count": 4, "reach": 3.2,
+      "material": "wood", "width": 0.32, "take_up": 0.2
+    },
+    "tower": {
+      "label": "SHORING TOWER", "count": 1, "reach": 3.2,
+      "material": "steel", "width": 1.5, "take_up": 0.4
     },
     "strap": {
-      "label": "STEEL STRAPS", "count": 1, "reach": 2.8, "factor": 1.6
+      "label": "STEEL STRAPS", "count": 3, "reach": 2.8, "factor": 1.8, "whip": 1.0, "whip_reach": 1.7
+    },
+    "mender": {
+      "_": "Mends everything within radius of where it points: hit points per tenth of a second.",
+      "label": "MENDING CANNON", "count": 200, "per_second": 10, "reach": 11.0, "radius": 2.0, "mend": 13,
+      "engine": {"clicks": 4, "limit": 8.0, "wander": 0.95, "obeys": 1.8, "pull": [-3.2, 1.9], "runs_off": false}
+    },
+    "rebuild": {
+      "_": "Puts back everything within radius sideways and height up and down, a few pieces at a time.",
+      "label": "BUILDING IN A BAG", "count": 2, "reach": 3.8, "radius": 6.5, "height": 4.0, "pieces": 5, "every": 0.22
+    },
+    "foam": {
+      "_": "Flies in an arc. Between a floor and a ceiling it becomes a pillar, anywhere else a block. lift: how fast it throws up whoever stands on it.",
+      "label": "FOAM LAUNCHER", "count": 6, "reach": 60.0, "throw_speed": 19.0, "gravity": 13.0,
+      "material": "foam", "width": 1.5, "take_up": 0.3, "block": [1.7, 1.3, 1.7], "mass": 45, "hp": 70, "lift": 12.5
+    },
+    "cushion": {
+      "label": "SITE AIRBAG", "count": 2, "reach": 3.4,
+      "mass": 160, "size": [3.2, 1.3, 3.2], "limit": 2600, "bounce": 0.86
     }
   }
 }

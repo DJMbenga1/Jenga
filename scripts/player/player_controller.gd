@@ -9,18 +9,41 @@ var camera: IsoCamera
 var cutaway: Cutaway
 var worker: Worker
 var enabled: bool = true
-var tool_id: String = "hammer"
+var tool_id: String = "drill"
 ## {"body", "label", "value", "in_reach"} for the HUD, or empty.
 var target: Dictionary = {}
 
 var _highlighted: MeshInstance3D
+var _last: Dictionary = {}
+
+
+## What the number keys pick from.
+func tools() -> Array:
+	return worker.tools() if is_instance_valid(worker) else []
+
+
+## Looks through another worker. Everybody remembers the tool they had in hand.
+func take(w: Worker) -> void:
+	if is_instance_valid(worker) and worker.kit_changed.is_connected(_on_kit):
+		worker.kit_changed.disconnect(_on_kit)
+	worker = w
+	worker.kit_changed.connect(_on_kit)
+	_on_kit("")
+
+
+## A tool fresh out of the box goes straight into the hand.
+func _on_kit(fresh: String) -> void:
+	var last: String = fresh if fresh != "" else _last.get(worker, "")
+	tool_id = ""
+	if not tools().is_empty():
+		select_tool(last if last in tools() else tools()[0])
 
 
 func select_tool(id: String) -> void:
-	if tool_id != id:
+	if tool_id != id and id in tools():
 		tool_id = id
+		_last[worker] = id
 		tool_selected.emit(id)
-
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
@@ -36,18 +59,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				camera.rotate_quarter(-1)
 			KEY_E:
 				camera.rotate_quarter(1)
-			KEY_1:
-				select_tool("hammer")
-			KEY_2:
-				select_tool("bomb")
-			KEY_3:
-				select_tool("ball")
-			KEY_4:
-				select_tool("jack")
-			KEY_5:
-				select_tool("brace")
-			KEY_6:
-				select_tool("strap")
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
+				var n: int = event.physical_keycode - KEY_1
+				if n < tools().size():
+					if worker.state != Worker.State.OPERATING:
+						select_tool(tools()[n])
+					elif enabled and Tuning.equipment(tools()[n]).has("seat"):
+						worker.input.trigger = tools()[n]
 			KEY_X:
 				if _ready_to_act():
 					worker.input.interact = true
@@ -69,13 +87,16 @@ func _physics_process(_delta: float) -> void:
 	var i := worker.input
 	if not enabled:
 		i.move = Vector3.ZERO
+		i.drive = Vector2.ZERO
 		i.use = false
 		return
 	var axis := Vector2(
 		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 		float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S)))
 	i.move = camera.to_world(axis.limit_length(1.0))
+	i.drive = axis
 	i.run = Input.is_physical_key_pressed(KEY_SHIFT)
+	i.jump_held = Input.is_physical_key_pressed(KEY_SPACE)
 	i.climb_down = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
 	i.use = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and get_viewport().gui_get_hovered_control() == null
 	i.tool_id = tool_id
@@ -99,19 +120,35 @@ func _aim() -> void:
 	i.aim_valid = false
 	i.aim_body = null
 	target = {}
+	if worker.state == Worker.State.OPERATING:
+		return
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 320.0, Layers.PICK)
+	var ceiling := cutaway.ceiling()
+	var reach := float(Tuning.equipment(tool_id)["reach"])
+	# What has been taken off is not in the way.
+	q.from = cutaway.start_of(from, dir)
+	q.hit_from_inside = q.from != from
 	for attempt in 40:
 		q.exclude = skip
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
 			break
 		var body: Node3D = hit["collider"]
-		if cutaway.is_visible_at(body, hit["position"]):
-			i.aim_valid = true
-			i.aim_body = body
-			i.aim_point = hit["position"]
-			i.aim_normal = hit["normal"]
-			break
+		if cutaway.is_visible_at(hit["position"]):
+			# The front of the building is solid to look at, but somebody inside means what is on their own floor.
+			# The rest only counts when there is nothing of that behind it.
+			# (Everything is in reach of something that flies, so that says nothing about what is meant.)
+			var near := reach < 5.0 and worker.in_reach(hit["position"], tool_id)
+			var here: bool = cutaway.level < 0 or near or hit["position"].y < ceiling \
+					and hit["position"].distance_to(worker.global_position) < 14.0
+			if not i.aim_valid or here:
+				i.aim_valid = true
+				i.aim_body = body
+				i.aim_point = hit["position"]
+				# (There is none where the ray starts inside a column that has been cut off.)
+				i.aim_normal = hit["normal"] if hit["normal"] != Vector3.ZERO else Vector3.UP
+			if here:
+				break
 		skip.append(hit["rid"])
 	if not i.aim_valid:
 		return

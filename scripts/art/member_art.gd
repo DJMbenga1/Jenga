@@ -46,6 +46,9 @@ static func _build(real: StructuralMember, room_floors: Dictionary) -> ArrayMesh
 					CONCRETE_DARK, MeshKit.Pattern.CONCRETE, 0.03)
 			kit.box(Vector3(s.x + 0.1, 0.12, s.z + 0.1), Vector3(0, s.y * 0.5 - 0.67, 0),
 					CONCRETE_DARK, MeshKit.Pattern.CONCRETE, 0.03)
+			# Steel collar bolted on where the beams come in.
+			for y in [0.0, 0.2]:
+				kit.box(Vector3(s.x + 0.05, 0.05, s.z + 0.05), Vector3(0, s.y * 0.5 - 0.5 + y, 0), STEEL.darkened(0.15), MeshKit.Pattern.PLAIN, 0.015)
 		"beam":
 			_beam(kit, m)
 		"slab":
@@ -75,14 +78,24 @@ static func _build(real: StructuralMember, room_floors: Dictionary) -> ArrayMesh
 		"window":
 			kit.box(s, Vector3.ZERO, Color.WHITE, MeshKit.Pattern.PLAIN, 0.01)
 			return kit.enlarge(real.art_scale).commit(MeshKit.glass_material())
+		"fixture":
+			FixtureArt.draw(kit, m.style["item"], s, m.style["variant"])
 		"mast":
 			_mast(kit, m)
 		"pipe":
 			_pipe(kit, s)
+		"water_pipe", "gas_pipe":
+			_main(kit, m)
 		"jack":
 			_jack(kit, s)
 		"brace":
 			_brace(kit, s)
+		"tower":
+			_tower(kit, s)
+		"foam":
+			_foam(kit, s)
+		"girder":
+			_girder(kit, s)
 		"platform":
 			kit.box(s, Vector3.ZERO, Color("e8a21c"), MeshKit.Pattern.HAZARD, 0.04)
 			kit.box(Vector3(s.x - 0.2, 0.06, s.z - 0.2), Vector3(0, s.y * 0.5, 0), Color("d9d2c4"),
@@ -118,6 +131,27 @@ static func _pipe(kit: MeshKit, s: Vector3) -> void:
 		kit.cylinder(0.085, 0.07, Vector3(0, y * s.y, 0), paint.lightened(0.2), MeshKit.Pattern.PLAIN, 12)
 
 
+## Water is blue and gas is yellow, as everywhere. Taps end in a wheel that has not been turned since it was painted.
+static func _main(kit: MeshKit, m: StructuralMember) -> void:
+	var s := m.size
+	var gas := m.kind == "gas_pipe"
+	var paint := Color("f2bd1d") if gas else Color("2f86d6")
+	var r := s.x * 0.5
+	kit.cylinder(r * 0.8, s.y, Vector3.ZERO, paint, MeshKit.Pattern.PLAIN, 12)
+	for end in [-1.0, 1.0]:
+		kit.cylinder(r * 1.25, 0.07, Vector3(0, end * (s.y * 0.5 - 0.04), 0), paint.darkened(0.3), MeshKit.Pattern.PLAIN, 12)
+	for i in int(s.y / 0.8):
+		kit.cylinder(r * 0.84, 0.05, Vector3(0, (i + 1) * 0.8 - s.y * 0.5, 0), Color("2a2530") if gas else Color("eaf6ff"), MeshKit.Pattern.PLAIN, 12)
+	if m.style.has("tap"):
+		var out: float = m.style["tap"]
+		var turn := Basis(Vector3.RIGHT, PI * 0.5)
+		var at := Vector3(0, -s.y * 0.5 + 0.16, out * 0.07)
+		kit.cylinder(0.02, 0.1, at, Color("8d99a6"), MeshKit.Pattern.STEEL, 8, turn)
+		kit.cylinder(0.09, 0.025, at + Vector3(0, 0, out * 0.05), Color("d8352a"), MeshKit.Pattern.PLAIN, 14, turn)
+		kit.cylinder(0.03, 0.035, at + Vector3(0, 0, out * 0.055), Color("fbf1dc"), MeshKit.Pattern.PLAIN, 10, turn)
+		kit.cylinder(r * 1.1, 0.09, Vector3(0, -s.y * 0.5, 0), Color("8d99a6"), MeshKit.Pattern.STEEL, 12)
+
+
 static func _jack(kit: MeshKit, s: Vector3) -> void:
 	var h := s.y * 0.5
 	kit.box(Vector3(s.x * 1.7, 0.12, s.z * 1.7), Vector3(0, -h + 0.06, 0), Color("3a3540"), MeshKit.Pattern.PLAIN, 0.03)
@@ -136,6 +170,54 @@ static func _brace(kit: MeshKit, s: Vector3) -> void:
 	kit.box(Vector3(s.x * 0.86, 0.3, s.z * 0.86), Vector3(0, -h * 0.3, 0), Color.WHITE, MeshKit.Pattern.HAZARD, 0.02)
 
 
+## Set in the order it came out of the nozzle.
+static func _foam(kit: MeshKit, s: Vector3) -> void:
+	var paint := Color("ffdf8f")
+	var r := s.x * 0.5
+	var n := maxi(2, ceili(s.y / (r * 1.05)))
+	for i in n:
+		var y := lerpf(-s.y * 0.5 + r * 0.55, s.y * 0.5 - r * 0.55, i / (n - 1.0))
+		var fat := 1.12 + 0.14 * sin(i * 2.7)
+		kit.ball(Vector3(r * fat, r * 0.95, r * (2.24 - fat)), Vector3(sin(i * 1.9) * r * 0.12, y, cos(i * 2.3) * r * 0.12), paint.darkened(0.04 * (i % 3)), 14)
+	for e in [-1.0, 1.0]:
+		kit.ball(Vector3(r * 1.5, r * 0.34, r * 1.5), Vector3(0, e * (s.y * 0.5 - r * 0.12), 0), paint.lightened(0.15), 16)
+
+
+## An I-beam nobody would call discreet, with a shoe at the bottom and a claw at the top.
+static func _girder(kit: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	var paint := Color("e8502e")
+	for z in [-1.0, 1.0]:
+		kit.box(Vector3(s.x, s.y - 0.5, 0.14), Vector3(0, 0, z * (s.z * 0.5 - 0.07)), paint, MeshKit.Pattern.PLAIN, 0.02)
+	kit.box(Vector3(0.18, s.y - 0.5, s.z - 0.2), Vector3.ZERO, paint.darkened(0.18), MeshKit.Pattern.STEEL, 0.01)
+	var ribs := int(s.y / 2.2)
+	for i in ribs:
+		kit.box(Vector3(s.x * 0.92, 0.09, s.z - 0.16), Vector3(0, -h + (i + 1) * s.y / (ribs + 1.0), 0), Color("f5b82e"), MeshKit.Pattern.PLAIN, 0.01)
+	kit.box(Vector3(s.x * 1.9, 0.5, s.z * 1.9), Vector3(0, -h + 0.25, 0), Color.WHITE, MeshKit.Pattern.HAZARD, 0.06)
+	kit.box(Vector3(s.x * 1.5, 0.45, s.z * 1.5), Vector3(0, h - 0.22, 0), Color("3a3540"), MeshKit.Pattern.PLAIN, 0.06)
+	for x in [-1.0, 1.0]:
+		kit.box(Vector3(0.16, 0.8, s.z), Vector3(x * s.x * 0.68, h - 0.1, 0), Color("3a3540"), MeshKit.Pattern.PLAIN, 0.03)
+
+
+static func _tower(kit: MeshKit, s: Vector3) -> void:
+	var h := s.y * 0.5
+	var w := s.x * 0.5 - 0.09
+	for x in [-w, w]:
+		for z in [-w, w]:
+			kit.box(Vector3(0.17, s.y, 0.17), Vector3(x, 0, z), Color("e8502e"), MeshKit.Pattern.PLAIN, 0.03)
+	for e in [-1.0, 1.0]:
+		kit.box(Vector3(s.x * 1.15, 0.16, s.z * 1.15), Vector3(0, e * (h - 0.08), 0), Color.WHITE, MeshKit.Pattern.HAZARD, 0.03)
+	var bays := maxi(1, roundi(s.y / 1.6))
+	var bay := s.y / bays
+	for i in bays:
+		var y := -h + (i + 0.5) * bay
+		var tilt := atan2(bay, w * 2.0) * (1.0 if i % 2 else -1.0)
+		var length := Vector2(bay, w * 2.0).length()
+		for side in [-w, w]:
+			kit.box(Vector3(length, 0.08, 0.06), Vector3(0, y, side), Color("f5b82e"), MeshKit.Pattern.PLAIN, 0.01, Basis(Vector3.BACK, tilt))
+			kit.box(Vector3(0.06, 0.08, length), Vector3(side, y, 0), Color("f5b82e"), MeshKit.Pattern.PLAIN, 0.01, Basis(Vector3.RIGHT, tilt))
+
+
 static func _beam(kit: MeshKit, m: StructuralMember) -> void:
 	var s := m.size
 	if m.material == "wood":
@@ -151,6 +233,18 @@ static func _beam(kit: MeshKit, m: StructuralMember) -> void:
 	for e in [-1.0, 1.0]:
 		kit.box(Vector3(0.12, s.y, width + 0.04), turn * Vector3(e * (length * 0.5 - 0.06), 0, 0),
 				STEEL.darkened(0.25), MeshKit.Pattern.PLAIN, 0.02, turn)
+	# Stiffeners between the flanges.
+	for i in 3:
+		kit.box(Vector3(0.035, s.y - 0.12, width * 0.86), turn * Vector3((i - 1) * length * 0.25, 0, 0), STEEL.darkened(0.05), MeshKit.Pattern.PLAIN, 0.008, turn)
+
+
+## Colour and pattern of the finish on top of a floor.
+static func floor_finish(m: StructuralMember) -> Array:
+	var room: String = m.style.get("room", "")
+	if room == "":
+		return [Color("a8a59c"), MeshKit.Pattern.CONCRETE]
+	var colors: Dictionary = Tuning.file("buildings/apartment")["room_floors"]
+	return [Color(colors.get(room, "c9c2b4")), ROOM_PATTERN.get(room, MeshKit.Pattern.PLAIN)]
 
 
 static func _slab(kit: MeshKit, m: StructuralMember, room_floors: Dictionary) -> void:
@@ -189,6 +283,12 @@ static func _wall(kit: MeshKit, m: StructuralMember) -> void:
 		kit.box(Vector3(s.x, 0.12, 0.03), Vector3(0, -s.y * 0.5 + 0.06, -s.z * 0.5 - 0.01), TRIM,
 				MeshKit.Pattern.PLAIN, 0.01)
 	var opening: String = m.style.get("opening", "")
+	if m.kind == "wall":
+		# A projecting course of bricks under every floor, and a stone foot at street level.
+		kit.box(Vector3(s.x, 0.09, 0.07), Vector3(0, s.y * 0.5 - 0.09, s.z * 0.5 + 0.025), outer.lightened(0.1), MeshKit.Pattern.BRICK, 0.012)
+		kit.box(Vector3(s.x, 0.06, 0.12), Vector3(0, s.y * 0.5 - 0.015, s.z * 0.5 + 0.045), TRIM.darkened(0.08), MeshKit.Pattern.CONCRETE, 0.015)
+		if m.style.get("foot", false) and opening != "door":
+			kit.box(Vector3(s.x, 0.34, 0.08), Vector3(0, -s.y * 0.5 + 0.17, s.z * 0.5 + 0.03), CONCRETE_DARK, MeshKit.Pattern.CONCRETE, 0.025)
 	if opening == "":
 		return
 	var w := BuildingBlueprint.OPENING_WIDTH
@@ -204,6 +304,10 @@ static func _wall(kit: MeshKit, m: StructuralMember) -> void:
 	for x in [-1.0, 1.0]:
 		kit.box(Vector3(0.09, h, depth), Vector3(x * (w * 0.5 - 0.02), mid, 0), frame, MeshKit.Pattern.PLAIN, 0.02)
 	kit.box(Vector3(w + 0.1, 0.1, depth), Vector3(0, top - s.y * 0.5, 0), frame, MeshKit.Pattern.PLAIN, 0.02)
+	if brick and m.kind == "wall":
+		# Stone lintel with a keystone.
+		kit.box(Vector3(w + 0.34, 0.17, 0.08), Vector3(0, top + 0.13 - s.y * 0.5, s.z * 0.5 + 0.03), TRIM.darkened(0.06), MeshKit.Pattern.CONCRETE, 0.02)
+		kit.box(Vector3(0.17, 0.25, 0.1), Vector3(0, top + 0.15 - s.y * 0.5, s.z * 0.5 + 0.045), TRIM.lightened(0.15), MeshKit.Pattern.CONCRETE, 0.02)
 	if opening == "window":
 		kit.box(Vector3(w + 0.2, 0.09, depth + 0.12), Vector3(0, bottom - s.y * 0.5, 0.02), frame,
 				MeshKit.Pattern.PLAIN, 0.025)

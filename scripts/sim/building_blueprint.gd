@@ -14,6 +14,8 @@ const PARTITION_THICKNESS := 0.12
 const BEAM_WIDTH := 0.3
 const MAST_GAP := 0.81
 const PIPE_GAP := 0.48
+## Between the middle of an inner column and the mains next to it.
+const RISER_GAP := 0.38
 
 var graph := StructureGraph.new()
 var def: Dictionary
@@ -31,6 +33,9 @@ var scale: float = 1.0
 var lifts: Array = []
 ## Climbable drainpipes: {"foot", "top", "out", "sections": member ids from the ground up}.
 var pipes: Array = []
+## Water and gas mains, supply first: {"id": member, "gas", "parent": index of the section that feeds it or -1 for the
+## street, "from": where it is joined on, "to": its other end, "out": towards the room}.
+var plumbing: Array = []
 
 var _columns: Dictionary = {}
 var _beams_x: Dictionary = {}
@@ -95,6 +100,8 @@ func _build() -> void:
 	_add_lifts()
 	_add_pipes()
 	_add_roof()
+	_add_fixtures()
+	_add_plumbing()
 	_enlarge()
 
 
@@ -117,6 +124,9 @@ func _enlarge() -> void:
 	for p: Dictionary in pipes:
 		p["foot"] *= scale
 		p["top"] *= scale
+	for p: Dictionary in plumbing:
+		p["from"] *= scale
+		p["to"] *= scale
 	for m in graph.members:
 		m.value = Tuning.value_at(m.value, storey_of(m.rest.origin.y))
 
@@ -305,6 +315,8 @@ func _exterior_segment(level: int, side: String, code: String, i: int, along_x: 
 	var m := _wall_member("L%d/wall_%s/%d" % [level, side, i], "wall", "brick", level, seg,
 			outward, opening, WALL_THICKNESS)
 	m.style["tint"] = def["wall_colors"][level]
+	if level == 0:
+		m.style["foot"] = true
 	m.style["paint"] = _paint_at(level, m.rest.origin - outward * 0.6)
 	_join_wall(m, seg, level, (1.0 if opening == "" else 0.7) * _wall_grade(level))
 	if opening == "window":
@@ -496,6 +508,71 @@ func _add_pipes() -> void:
 		pipes.append({"foot": at + out * 0.2, "top": storeys * height, "out": out, "sections": ids})
 
 
+## Water and gas come up along the two inner columns. On every storey branches run over the partitions to the rooms
+## that need them, with a tap hanging down where a tool can reach it.
+func _add_plumbing() -> void:
+	var needs: Dictionary = def.get("plumbing", {})
+	for east in [false, true]:
+		for kind: String in needs:
+			var rooms: Array = []
+			var top := -1
+			for level in storeys:
+				var here: Array = []
+				for row in ["N", "S"]:
+					if def["floors"][level]["rooms"][row + ("E" if east else "W")] in needs[kind]:
+						here.append(row)
+						top = level
+				rooms.append(here)
+			var parent := -1
+			for level in top + 1:
+				parent = _riser(kind == "gas", east, level, parent)
+				for row: String in rooms[level]:
+					_branch(kind == "gas", east, level, row, parent)
+
+
+func _riser(gas: bool, east: bool, level: int, parent: int) -> int:
+	var ix := xs.size() - 2 if east else 1
+	var foot := Vector3(xs[ix] + (RISER_GAP if east else -RISER_GAP), level * height, 0.23 if gas else -0.23)
+	return _pipe_section("riser_%s" % ("e" if east else "w"), gas, level, _columns[Vector3i(ix, level, 1)], parent, foot,
+			foot + Vector3(0, height - slab_t - 0.01, 0), 0.1, Vector3(1.0 if east else -1.0, 0, 1.0 if gas else -1.0).normalized())
+
+
+func _branch(gas: bool, east: bool, level: int, row: String, riser: int) -> void:
+	var side := 1.0 if east else -1.0
+	var out := Vector3.BACK if row == "S" else Vector3.FORWARD
+	var y := level * height + (2.28 if gas else 2.14)
+	var z := out.z * (PARTITION_THICKNESS * 0.5 + 0.055)
+	var parent := riser
+	var from := Vector3(side * (xs[-2] + RISER_GAP), y, z)
+	# In a kitchen the two kinds share the wall: water at the near end, gas above it to the far end.
+	var both: bool = def["floors"][level]["rooms"][row + ("E" if east else "W")] in def["plumbing"].get("gas", [])
+	for far: bool in ([false] if both and not gas else [false, true]):
+		var i := (5 if far else 4) if east else (0 if far else 1)
+		var wall := graph.find("L%d/partition_z0/%d" % [level, i])
+		if wall == null:
+			return
+		var end := Vector3(wall.rest.origin.x + side * (0.81 if far else wall.size.x * 0.5), y, z)
+		parent = _pipe_section("run_%s%d" % [row.to_lower(), i], gas, level, wall.id, parent, from, end, 0.08, out)
+		from = end
+		if gas and not far:
+			continue
+		var tap := Vector3(wall.rest.origin.x + side * 0.78, y, z)
+		var id := _pipe_section("tap_%s%d" % [row.to_lower(), i], gas, level, wall.id, parent, tap, Vector3(tap.x, level * height + 0.42, z), 0.08, out)
+		graph.members[plumbing[id]["id"]].style["tap"] = signf(out.z)
+
+
+## Returns its index in `plumbing`.
+func _pipe_section(what: String, gas: bool, level: int, on: int, parent: int, from: Vector3, to: Vector3, width: float, out: Vector3) -> int:
+	var kind := "gas_pipe" if gas else "water_pipe"
+	var along := (to - from).normalized()
+	var basis := Basis() if absf(along.y) > 0.5 else Basis(Vector3.BACK, -PI * 0.5 * signf(along.x))
+	var m := graph.add_member("L%d/%s/%s" % [level, kind, what], kind, "steel", level, Vector3(width, from.distance_to(to), width),
+			Transform3D(basis, (from + to) * 0.5), 0.3)
+	graph.host(m.id, on)
+	plumbing.append({"id": m.id, "gas": gas, "parent": parent, "from": from, "to": to, "out": out})
+	return plumbing.size() - 1
+
+
 func _add_roof() -> void:
 	var top := storeys
 	var count_x := (xs.size() - 1) * 2
@@ -518,6 +595,62 @@ func _add_roof() -> void:
 			var panel: int = _panels[Vector3i(px, top, pz)]
 			var side := Vector3(signf(px - 2.5) * 1.1, y, signf(pz - 1.5) * 1.1)
 			graph.connect_members(panel, platform.id, "platform", side, Vector3.UP)
+
+
+## Screws small things onto the walls. The choice depends only on the wall, so every machine agrees.
+func _add_fixtures() -> void:
+	var walls := graph.members.filter(func(m: StructuralMember) -> bool: return m.kind in ["wall", "partition"])
+	for m: StructuralMember in walls:
+		var pick := (m.id * 7 + m.level * 5) % 11
+		var opening: String = m.style.get("opening", "")
+		var top := m.size.y * 0.5
+		if m.kind == "wall":
+			var side := m.key.get_slice("/", 1)
+			var i := int(m.key.get_slice("/", 2))
+			var hoist: bool = side == "wall_south" and i == int(def["goods_hoist"]["segment"])
+			var lift: bool = side == "wall_east" and absi(i - int(def["elevator"]["segment"])) < 1
+			if hoist or lift:
+				continue
+			if m.level == 0 and opening == "door":
+				if i % 2 == 1 or side != "wall_south":
+					_fixture(m, "awning", Vector3(0, DOOR_HEIGHT + 0.32 - top, 0), 1.0, pick)
+				else:
+					_fixture(m, "lamp", Vector3(0, DOOR_HEIGHT + 0.1 - top, 0), 1.0, pick)
+			elif opening == "window":
+				if pick < 4:
+					_fixture(m, "flowers", Vector3(0, WINDOW_SILL - 0.17 - top, 0), 1.0, pick)
+				elif pick < 7 and m.level > 0:
+					_fixture(m, "ac", Vector3(0, WINDOW_SILL - 0.34 - top, 0), 1.0, pick)
+				elif pick == 7 and m.level > 1:
+					_fixture(m, "laundry", Vector3(0, WINDOW_SILL - 0.5 - top, 0), 1.0, pick)
+				if pick % 3 == 0:
+					_fixture(m, "radiator", Vector3(0, 0.42 - top, 0), -1.0, pick)
+			elif opening == "":
+				var item: String = ["dish", "vent", "sign", "lamp", "vent", "dish"][pick % 6]
+				if item == "sign" and m.level > 2:
+					item = "vent"
+				_fixture(m, item, Vector3((pick % 3 - 1) * 0.25, 0.35, 0), 1.0, pick)
+		elif opening == "":
+			for facing: float in [1.0, -1.0]:
+				var roll := (pick + (4 if facing > 0.0 else 0)) % 8
+				var at := m.rest.origin + m.rest.basis.z * facing * 0.6
+				var room := room_at(m.level, at.x, at.z)
+				var item: String = {"kitchen": "cupboard", "bathroom": "mirror", "laundry": "cupboard", "storage": "fuses",
+						"lobby": "clock", "gym": "mirror"}.get(room, ["picture", "portrait", "extinguisher" if facing > 0.0 else "picture", "clock" if facing > 0.0 else "extinguisher"][roll % 4])
+				if roll < 6:
+					_fixture(m, item, Vector3((roll % 3 - 1) * 0.3, 0.3 if item != "extinguisher" else -0.2, 0), facing, pick)
+
+
+## `facing` 1 puts it on the outside (local +Z) of the wall, -1 on the inside.
+func _fixture(on: StructuralMember, item: String, at: Vector3, facing: float, variant: int) -> void:
+	var size: Vector3 = FixtureArt.ITEMS[item][0]
+	var turn := Basis() if facing > 0.0 else Basis(Vector3.UP, PI)
+	var local := Transform3D(turn, at + Vector3(0, 0, facing * (on.size.z + size.z) * 0.5))
+	var f := graph.add_member("%s/%s%s" % [on.key, item, "" if facing > 0.0 else "_in"], "fixture", FixtureArt.ITEMS[item][1],
+			on.level, size, on.rest * local, 0.1)
+	f.style["item"] = item
+	f.style["variant"] = variant % 5
+	graph.host(f.id, on.id)
 
 
 ## Elevators stop at the roof as well, so the parapet leaves a gap for them.
